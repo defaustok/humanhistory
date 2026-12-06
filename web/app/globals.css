@@ -185,10 +185,10 @@ number-flow-react {
 
 .day-meta {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
-  row-gap: 0.2rem;
+  row-gap: 0.35rem;
   margin: 0 0 2.75rem;
   /* May run a little wider than the essay column, never past the gutters. */
   margin-inline: max(-4rem, calc((100% - (100vw - 2 * var(--gutter))) / 2));
@@ -219,6 +219,15 @@ number-flow-react {
 .day-meta .tag {
   display: inline-flex;
   align-items: center;
+}
+/* Tags sit on their own line, spaced rather than dotted, so wrapping never leaves a dangling separator. */
+.day-meta .meta-sep,
+.day-meta .tag-sep {
+  display: none;
+}
+.meta-tags {
+  column-gap: 1.3em;
+  row-gap: 0.1rem;
 }
 .sig-value {
   font-weight: 600;
