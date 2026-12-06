@@ -4,6 +4,7 @@ package writer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -101,14 +102,26 @@ func Live(ctx context.Context, c *llm.Client, model, material, feedback string) 
 		return res, fmt.Errorf("writer hit max_tokens")
 	}
 	var text string
+	var kinds []string
 	for _, blk := range msg.Content {
+		kinds = append(kinds, blk.Type)
 		if t, ok := blk.AsAny().(anthropic.BetaTextBlock); ok {
 			text += t.Text
 		}
 	}
 	out, err := ParseOutput(text)
+	if err != nil {
+		err = fmt.Errorf("%w: %w (stop=%s model=%s blocks=%v text_len=%d head=%q)", ErrBadOutput, err, msg.StopReason, msg.Model, kinds, len(text), head(text, 160))
+	}
 	res.Output = out
 	return res, err
+}
+
+func head(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
 }
 
 // BatchParams returns the Message Batch request for backfill (no fallbacks in batch; refusals retry live).
@@ -143,10 +156,16 @@ func FromBatchMessage(msg anthropic.Message) (Output, error) {
 }
 
 // ParseOutput decodes the JSON answer.
+// ErrBadOutput marks a response that is not a usable essay object (empty, null, or malformed JSON); callers retry it.
+var ErrBadOutput = errors.New("writer output unusable")
+
 func ParseOutput(text string) (Output, error) {
 	var o Output
 	if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &o); err != nil {
 		return o, fmt.Errorf("writer json: %w", err)
+	}
+	if strings.TrimSpace(o.Essay) == "" {
+		return o, errors.New("no essay in output")
 	}
 	o.Title = strings.TrimSpace(o.Title)
 	o.Summary = strings.TrimSpace(o.Summary)

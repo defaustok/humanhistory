@@ -29,3 +29,14 @@ func TestParseOutput(t *testing.T) {
 		t.Fatalf("%+v %v", o, err)
 	}
 }
+
+func TestParseOutputRejectsEmpty(t *testing.T) {
+	for _, in := range []string{"null", "{}", `{"title":"x","essay":"  "}`, ""} {
+		if _, err := ParseOutput(in); err == nil {
+			t.Errorf("ParseOutput(%q) accepted an empty essay", in)
+		}
+	}
+	if _, err := ParseOutput(`{"title":"T","essay":"Words here."}`); err != nil {
+		t.Errorf("valid output rejected: %v", err)
+	}
+}

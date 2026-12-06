@@ -352,11 +352,16 @@ func (p *Processor) WriteSync(ctx context.Context, d time.Time, finalStatus stri
 	material := ds.Render()
 	allowed := allowedRefs(ds)
 	feedback := ""
-	for attempt := 1; attempt <= 2; attempt++ {
+	for attempt := 1; attempt <= 3; attempt++ {
 		res, err := writer.Live(ctx, p.LLM, p.Cfg.WriterModel, material, feedback)
 		if res.RequestID != "" {
 			dd := d
 			p.LLM.Record(ctx, &dd, "writer", llm.MaxPrice(p.Cfg.WriterModel, res.Model), false, res.RequestID, res.Usage)
+		}
+		if errors.Is(err, writer.ErrBadOutput) {
+			p.Log.Warn("writer output unusable", "day", day.Format(d), "attempt", attempt, "err", err)
+			feedback = "your previous reply was not a complete JSON object with every required field filled in"
+			continue
 		}
 		if err != nil {
 			return err
@@ -368,7 +373,7 @@ func (p *Processor) WriteSync(ctx context.Context, d time.Time, finalStatus stri
 		feedback = strings.Join(problems, "; ")
 		p.Log.Warn("essay failed validation", "day", day.Format(d), "attempt", attempt, "problems", feedback)
 	}
-	return fmt.Errorf("essay failed validation twice: %s", feedback)
+	return fmt.Errorf("essay failed after 3 attempts: %s", feedback)
 }
 
 func (p *Processor) saveEssay(ctx context.Context, d time.Time, o writer.Output, model, status string) error {
