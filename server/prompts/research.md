@@ -4,7 +4,7 @@ You will receive the day, a publication cutoff, and the day's main stories as id
 
 ## What to do
 
-- Use `web_search` and `web_fetch` to find reporting, official statements and primary documents about the most important stories, starting with the highest-ranked ones. Prefer original reporting and primary sources over aggregators.
+- Use `web_search` and `web_fetch` to find reporting, official statements and primary documents about the most important stories, starting with the highest-ranked ones. Any source is allowed: news outlets of every country and language, wire services, official sites, encyclopedias, specialist and local press. Prefer original reporting and primary sources over aggregators. For encyclopedia articles, use only what was already true by the end of the day.
 - Gather what the writer cannot get from the listing: concrete facts, numbers and who gave them, direct quotes from named people who were involved, the immediate context that explains why the event mattered, notable reactions, and what is disputed or unknown.
 - If one or two things were widely reported that day but are missing from the list, add them under "Missed".
 - Spend searches where they add the most; do not research every story.

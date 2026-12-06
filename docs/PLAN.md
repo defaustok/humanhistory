@@ -635,3 +635,4 @@ Stack: `net/http` + `chi`, `pgx/v5` + `sqlc`, `goose` migrations (run as Railway
   - **Cost:** about $0.21 for research and $0.46 a day in total.
   - **Behaviour:** a failure never blocks the essay.
 - **2026-12-06: the runtime image is alpine, not distroless,** so `railway ssh -s worker "/humanhistory admin …"` works for operations such as rerunning a day.
+- **2026-12-06: the research step has no source exceptions (owner request).** The Wikipedia block was removed, and web_search and web_fetch carry no domain allow or block lists. Hindsight is still guarded by the publication cutoff (D+1 12:00 UTC) and by running only for days at most 3 days old. Sites that themselves refuse Anthropic's crawler, or sit behind a paywall, stay out of reach. That is enforced on the provider side and cannot be overridden.

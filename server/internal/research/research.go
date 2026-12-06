@@ -51,10 +51,11 @@ func Run(ctx context.Context, c *llm.Client, ds dossier.Dossier, cutoff time.Tim
 		System:       []anthropic.TextBlockParam{{Text: prompts.Research}},
 		Thinking:     anthropic.ThinkingConfigParamUnion{OfAdaptive: &anthropic.ThinkingConfigAdaptiveParam{}},
 		OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffortMedium},
+		// No domain allow/block lists: research may use any source (owner decision). Hindsight is
+		// guarded by the publication cutoff in the prompt and by running only for recent days.
 		Tools: []anthropic.ToolUnionParam{
-			// Wikipedia's current articles contain hindsight; the collector already reads the end-of-day revision.
-			{OfWebSearchTool20260209: &anthropic.WebSearchTool20260209Param{MaxUses: anthropic.Int(o.MaxSearches), BlockedDomains: []string{"wikipedia.org"}}},
-			{OfWebFetchTool20260209: &anthropic.WebFetchTool20260209Param{MaxUses: anthropic.Int(o.MaxFetches), MaxContentTokens: anthropic.Int(8000), BlockedDomains: []string{"wikipedia.org"}}},
+			{OfWebSearchTool20260209: &anthropic.WebSearchTool20260209Param{MaxUses: anthropic.Int(o.MaxSearches)}},
+			{OfWebFetchTool20260209: &anthropic.WebFetchTool20260209Param{MaxUses: anthropic.Int(o.MaxFetches), MaxContentTokens: anthropic.Int(8000)}},
 		},
 	}
 	var res Result
