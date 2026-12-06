@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "placeholders and local-only dev credentials"
+paths = ['''\.env\.example$''', '''docker-compose\.yml$''']

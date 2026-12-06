@@ -255,7 +255,7 @@ The plan was to use **wire services and Western outlets in full text, for free**
 
 **Tier 3, publisher full text (optional extra; policy-filtered):**
 - Candidate URLs: the citations from Current Events, plus the top GDELT source URLs for the day's top events.
-- A URL is fetched only if (a) robots.txt allows our User-Agent, (b) the domain isn't on `sources/policy.yaml`'s deny-list of publishers whose terms forbid automated or AI analysis (seeded with: reuters.com, apnews.com, nytimes.com, bbc.co.uk, bbc.com, theguardian.com; each addition is reviewed), and (c) under the **strict policy** (default, O-8), robots.txt doesn't also block common AI agents (GPTBot, ClaudeBot, anthropic-ai, CCBot, Google-Extended): a site that opts out of AI is treated as opting out of us.
+- A URL is fetched only if (a) robots.txt allows our User-Agent, (b) the domain isn't on `sources/policy.yaml`'s deny-list of publishers whose terms forbid automated or AI analysis (seeded with: reuters.com, apnews.com, nytimes.com, bbc.co.uk, bbc.com, theguardian.com; each addition is reviewed), Policy is **standard** (owner decision O-8, 2026-12-06): AI-agent-specific robots rules (GPTBot, ClaudeBot, CCBot, …) are not applied.
 - Backfill: if the live page is gone, use the closest **Wayback** snapshot to D, under the same policy, ≤ 1 req/s, backing off on 429.
 - When no publisher text can be fetched, the event still has its Current Events line + Wikipedia text + GDELT stats.
 
@@ -521,7 +521,7 @@ Stack: `net/http` + `chi`, `pgx/v5` + `sqlc`, `goose` migrations (run as Railway
 ## 17. Legal & ethics
 
 - Full text is fetched **only from pages that are publicly readable**. robots.txt is respected. Paywalls and logins are never bypassed. Texts are stored privately for analysis and **never republished**. The essays are original synthesis with no quotations.
-- **Publisher terms decide what we fetch** (§5.1). The Guardian, NYT, Reuters, AP and BBC forbid automated or AI use for free, so they are on the deny-list. Under the strict default, a robots.txt that blocks AI agents is honoured too. Whether to fetch publishers whose terms are silent is the owner's call (O-8).
+- **Publisher terms decide what we fetch** (§5.1). The Guardian, NYT, Reuters, AP and BBC forbid automated or AI use for free, so they are on the deny-list. The owner chose the **standard** policy (O-8): deny-list + robots.txt for our UA/`*`.
 - Wikipedia text is CC BY-SA; GDELT allows commercial use with a citation. Both are credited in the footer. Essays are original synthesis and don't reproduce Wikipedia text (no copying, so share-alike isn't triggered; the writer is told not to quote).
 - The essays are clearly labelled as AI-written. Victims are named only when the coverage is already public; no graphic detail.
 - The public repo does not include publishers' article text (fixtures are synthetic or metadata-only).
@@ -583,7 +583,7 @@ Stack: `net/http` + `chi`, `pgx/v5` + `sqlc`, `goose` migrations (run as Railway
 | O-5 | Railway **Hobby plan** (or higher) on the "My Projects" workspace | Phase 0 |
 | O-6 | Writer model after the bake-off: Opus 5.5 (cheaper, faster backfill) or Fable 5.2 (top model, ~2× cost) | Phase 3 |
 | O-7 | Licence: code MIT? Essays: CC BY 4.0 / CC BY-NC 4.0 / all rights reserved? | Phase 0 |
-| O-8 | **Publisher fetching policy** (§5.2 tier 3): **strict** (default: skip deny-listed publishers *and* any site whose robots.txt blocks AI bots) or **standard** (skip only deny-listed publishers and robots.txt `*` blocks; more full text, more legal risk). Sources that need API keys are no longer used. | Phase 1 |
+| ~~O-8~~ | ✅ **Decided 2026-12-06: standard policy.** Skip deny-listed publishers and pages that robots.txt blocks for our UA or `*`. AI-agent-specific robots rules are **not** applied. | — |
 | O-10 | Is the $300 cap **AI only** (Railway billed separately)? Assumed yes | Phase 3 |
 
 ---
@@ -613,3 +613,12 @@ Stack: `net/http` + `chi`, `pgx/v5` + `sqlc`, `goose` migrations (run as Railway
 - More languages (Russian was considered for v1 and dropped), RSS feed, newsletter, Telegram channel auto-posting.
 - Paid news API if free coverage proves thin.
 - A public "method" page explaining how the chronicle is made.
+
+---
+
+## 22. Implementation notes (deviations from the draft, recorded as they happen)
+
+- **2026-12-06: collection happens after the day closes, not all day.** Every source in §5.2 can be addressed by date (Current Events page, revision as of D+1 00:00Z, pageviews for D, GDELT's 15-min files for D, HN by timestamp). So live and backfill run **the same `collect_day` code** with no all-day polling. The live job starts at **03:00 UTC** (after Wikimedia's daily pageviews land), and the essay publishes at ~03:30 UTC.
+- **2026-12-06: Haiku writes briefs per story instead of triaging each article.** Current Events already gives curated, grouped stories (section → topic → items). Haiku 5.5 produces one brief per story (summary, key facts, category, significance 0–10) from all of that story's documents, in chunks of about 10 stories per call. This takes fewer calls and gives better dossier material. Backfill sends these as Message Batches spanning many days.
+- **2026-12-06: queries are hand-written with pgx instead of generated by sqlc.** It's a small schema, so this means one less code-generation step in CI.
+- **2026-12-06: grouping is structural first.** Story = (Current Events section, top-level topic). Pageview spikes and HN items attach to stories by shared Wikipedia titles or token overlap; anything left over becomes a story of its own. GDELT URLs attach to stories by matching their slug tokens, which gives coverage counts, domains, countries and tone.
