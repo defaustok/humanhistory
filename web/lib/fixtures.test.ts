@@ -41,11 +41,20 @@ describe("fixtures", () => {
     }
   });
 
-  it("ships essays of roughly 600 words", () => {
+  it("shows an entry on the date it was written for", () => {
+    const own = FIXTURE_ESSAYS.find((e) => e.date === "2026-12-05")!;
+    const latest = fixtureLatest(NOW)!;
+    expect(latest.title).toBe(own.title);
+    expect(latest.summary).toBe(own.summary);
+    expect(fixtureIndex(NOW).at(-1)!.title).toBe(own.title);
+  });
+
+  it("ships essays of roughly 600 words, each with a short summary", () => {
     for (const e of FIXTURE_ESSAYS) {
       const n = wordCount(e.essay);
       expect(n).toBeGreaterThan(480);
       expect(n).toBeLessThan(760);
+      expect(wordCount(e.summary)).toBeLessThanOrEqual(40);
     }
   });
 });

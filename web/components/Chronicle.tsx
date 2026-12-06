@@ -1,15 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { track } from "@/lib/analytics";
 import { dateFromPath, formatLong, nearestIndex } from "@/lib/dates";
 import type { Day, IndexEntry } from "@/lib/types";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
+import { INTRO_REVEAL, introPending, playIntro } from "@/lib/intro";
+
+import { About } from "./About";
 import { DateHeading } from "./DateHeading";
 import { Dial, type DialHandle } from "./Dial";
+import { Nib } from "./Nib";
 
 export type ViewHandle = { animateOut: (direction: 1 | -1) => Promise<void> };
 
@@ -23,6 +28,8 @@ type ChronicleContextValue = {
   loading: boolean;
   reducedMotion: boolean;
   firstDate: string | null;
+  /** The entry number of a day in the chronicle (1 = the first day written), or null if it isn't in the index. */
+  entryOf: (date: string) => number | null;
   registerView: (handle: ViewHandle | null) => void;
   seedDay: (day: Day) => void;
 };
@@ -115,7 +122,11 @@ export function Chronicle({ index: initialIndex, children }: { index: IndexEntry
       const t = ++token.current;
       if (push) window.history.pushState(null, "", `/${date}`);
       const out = viewRef.current?.animateOut(direction) ?? Promise.resolve();
-      const slow = window.setTimeout(() => t === token.current && setLoading(true), 150);
+      // The placeholder only appears once the old day has fully gone and the new one is still slow.
+      let slow = 0;
+      void out.then(() => {
+        slow = window.setTimeout(() => t === token.current && setLoading(true), 120);
+      });
       let day: Day | null = null;
       try {
         [day] = await Promise.all([fetchDay(date), out]);
@@ -123,6 +134,7 @@ export function Chronicle({ index: initialIndex, children }: { index: IndexEntry
         await out;
         day = null;
       }
+      await Promise.resolve(); // let the timer above be scheduled before it is cleared
       window.clearTimeout(slow);
       if (t !== token.current) return;
       // A new day starts at its beginning. The old text is already faded out, so nothing visibly jumps.
@@ -137,6 +149,15 @@ export function Chronicle({ index: initialIndex, children }: { index: IndexEntry
     },
     [dates, fetchDay],
   );
+
+  // Warm the first day's neighbours once the page has settled, so even the first turn of the dial is instant.
+  const firstSelected = init.index;
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      for (const n of [dates[firstSelected - 1], dates[firstSelected + 1]]) if (n) fetchDay(n).catch(() => {});
+    }, 1600);
+    return () => window.clearTimeout(id);
+  }, [dates, fetchDay, firstSelected]);
 
   const onPreview = useCallback((i: number) => setPreview(i), []);
 
@@ -186,16 +207,71 @@ export function Chronicle({ index: initialIndex, children }: { index: IndexEntry
     if (!cache.current.has(day.date)) cache.current.set(day.date, Promise.resolve(day));
   }, []);
 
-  const ctx = useMemo<ChronicleContextValue>(
-    () => ({ currentDay, loading, reducedMotion, firstDate: dates[0] ?? null, registerView, seedDay }),
-    [currentDay, loading, reducedMotion, dates, registerView, seedDay],
+  const entryOf = useCallback(
+    (date: string) => {
+      const i = dates.indexOf(date);
+      return i >= 0 ? i + 1 : null;
+    },
+    [dates],
   );
+
+  const ctx = useMemo<ChronicleContextValue>(
+    () => ({ currentDay, loading, reducedMotion, firstDate: dates[0] ?? null, entryOf, registerView, seedDay }),
+    [currentDay, loading, reducedMotion, dates, entryOf, registerView, seedDay],
+  );
+
+  // The first-load intro, once the fonts are in (or after 600 ms at most), so the lines split where they will stay.
+  useEffect(() => {
+    const html = document.documentElement;
+    const reveal = () => window.dispatchEvent(new Event(INTRO_REVEAL));
+    if (!introPending()) {
+      html.dataset.intro = "done";
+      dialRef.current?.endIntro();
+      return;
+    }
+    let cancelled = false;
+    let raf = 0;
+    let tl: ReturnType<typeof playIntro> | null = null;
+    const fonts = document.fonts?.ready ?? Promise.resolve();
+    Promise.race([fonts, new Promise((r) => window.setTimeout(r, 600))]).then(() => {
+      raf = requestAnimationFrame(() => {
+        if (cancelled) return;
+        if (!introPending()) {
+          // Hydration was slow and the page already showed itself: draw everything at once.
+          dialRef.current?.endIntro();
+          reveal();
+          return;
+        }
+        tl = playIntro(dialRef.current);
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      if (tl) tl.progress(1).kill();
+    };
+  }, []);
+
+  // The wordmark returns to the latest day without leaving the page.
+  const goLatest = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || dates.length === 0) return;
+    e.preventDefault();
+    dialRef.current?.goTo(dates.length - 1);
+    if (selected === dates.length - 1 && !missing) window.scrollTo({ top: 0, behavior: reducedMotion ? "instant" : "smooth" });
+  };
 
   const headingDate = missing && preview === selected ? (missing === "invalid" ? null : missing) : (dates[preview] ?? null);
 
   return (
     <ChronicleContext value={ctx}>
       <div className="shell">
+        <div className="topbar">
+          <Link className="wordmark" href="/" prefetch={false} onClick={goLatest}>
+            <Nib className="wordmark-nib" />
+            <span>HumanHistory</span>
+          </Link>
+          <About reducedMotion={reducedMotion} />
+        </div>
         <header className="masthead">
           <DateHeading date={headingDate} reducedMotion={reducedMotion} />
         </header>
@@ -208,6 +284,7 @@ export function Chronicle({ index: initialIndex, children }: { index: IndexEntry
         dates={dates}
         titles={titles}
         selected={selected}
+        reading={!missing}
         reducedMotion={reducedMotion}
         onPreview={onPreview}
         onSettle={onSettle}

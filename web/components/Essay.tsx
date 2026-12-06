@@ -2,8 +2,14 @@ import { Fragment } from "react";
 
 import { parseEssay } from "@/lib/markdown";
 
-/** Renders an essay's limited markdown (paragraphs, *italic*, **bold**) as React elements. No HTML is injected. */
-export function Essay({ text }: { text: string }) {
+import { Nib } from "./Nib";
+
+/**
+ * Renders an essay's limited markdown (paragraphs, *italic*, **bold**) as React
+ * elements. No HTML is injected. The first paragraph opens with a drop cap and
+ * the last one closes with the nib, the way a magazine piece ends on its mark.
+ */
+export function Essay({ text, endMark = false }: { text: string; endMark?: boolean }) {
   const paragraphs = parseEssay(text);
   return (
     <div className="essay" data-anim>
@@ -18,6 +24,12 @@ export function Essay({ text }: { text: string }) {
               <Fragment key={j}>{r.text}</Fragment>
             ),
           )}
+          {endMark && i === paragraphs.length - 1 ? (
+            <>
+              {" "}
+              <Nib className="end-mark" />
+            </>
+          ) : null}
         </p>
       ))}
     </div>

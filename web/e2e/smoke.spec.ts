@@ -27,8 +27,9 @@ async function expectShowing(page: Page, entry: Entry) {
   await expect(page.locator(".date-heading time")).toHaveAttribute("datetime", entry.date);
 }
 
-/** The page is server-rendered and still on arrival; wait only until the client has hydrated the dial. */
+/** Wait until the client has hydrated the dial and the first-load intro (if any) has finished. */
 async function ready(page: Page) {
+  await expect(page.locator("html")).toHaveAttribute("data-intro", "done", { timeout: 8000 });
   await expect(page.locator(`.dial-ticks path[visibility="visible"]`).first()).toHaveAttribute("d", /M/);
 }
 
@@ -169,6 +170,55 @@ test("the significance score and date use NumberFlow", async ({ page, request })
   await ready(page);
   await expect(page.locator(".date-heading number-flow-react")).toHaveCount(2);
   await expect(page.locator(".sig-value number-flow-react")).toHaveCount(1);
+  // The entry number counts in the chronicle, and the scale fills to the score.
+  await expect(page.locator(".entry-value")).toHaveCount(1);
+  await expect(page.locator(".day-scale svg")).toBeVisible();
+});
+
+test("the first-load intro builds the page once, then leaves it as rendered", async ({ page, request }) => {
+  const days = await index(request);
+  await page.goto(`/${days[days.length - 1].date}`);
+  await ready(page);
+  // Line splits are reverted and nothing is left translated or faded.
+  await expect(page.locator(".day-title .split-line")).toHaveCount(0);
+  await expect(page.locator(".day-title")).toHaveCSS("opacity", "1");
+  await expect(page.locator(".essay p").first()).toHaveCSS("transform", /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+  // A reload in the same session skips it.
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-intro", "done");
+});
+
+test("the day under the pointer shows a readout of its date and title", async ({ page, request }) => {
+  const days = await index(request);
+  const i = 50;
+  await page.goto(`/${days[i].date}`);
+  await ready(page);
+  const box = (await page.getByTestId("dial").boundingBox())!;
+  // Three ticks left of the nib, 32 px apart at the rim (desktop).
+  await page.mouse.move(box.x + box.width / 2 - 3 * 32, box.y + 70);
+  const readout = page.locator(".dial-readout");
+  await expect(readout).toBeVisible();
+  await expect(readout.locator(".ro-title")).toHaveText(days[i - 3].title);
+  await page.mouse.move(box.x + 10, box.y - 200);
+  await expect(readout).toBeHidden();
+});
+
+test("About opens a drawer that holds focus and closes with Escape", async ({ page, request }) => {
+  const days = await index(request);
+  await page.goto(`/${days[30].date}`);
+  await ready(page);
+  const trigger = page.getByRole("button", { name: "About" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "An artificial intelligence keeps a daily study of humanity." });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Claude");
+  await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
+  // Tab cycles inside the drawer.
+  for (let k = 0; k < 4; k++) await page.keyboard.press("Tab");
+  expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
 });
 
 test("API guards", async ({ request }) => {

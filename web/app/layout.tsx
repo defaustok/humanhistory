@@ -5,6 +5,7 @@ import Script from "next/script";
 import { Chronicle } from "@/components/Chronicle";
 import { Footer } from "@/components/Footer";
 import { getIndex, SITE_URL } from "@/lib/api";
+import { INTRO_SCRIPT } from "@/lib/intro-script";
 
 import "./globals.css";
 
@@ -39,7 +40,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#fbfaf7" },
-    { media: "(prefers-color-scheme: dark)", color: "#121211" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f0f10" },
   ],
   colorScheme: "light dark",
   width: "device-width",
@@ -52,7 +53,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const umamiId = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
 
   return (
-    <html lang="en" className={`${ui.variable} ${body.variable}`}>
+    // data-intro is set before hydration by the inline script, so React is told not to compare it.
+    <html lang="en" className={`${ui.variable} ${body.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Decides before first paint whether the first-load intro plays (see lib/intro.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
+      </head>
       <body>
         <Chronicle index={index}>
           {children}
