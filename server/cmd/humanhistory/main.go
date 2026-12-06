@@ -48,8 +48,13 @@ commands:
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	if len(os.Args) < 2 {
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+		// Containers select their role via ROLE (api | worker) so no shell or start command is needed.
+		role := os.Getenv("ROLE")
+		if role == "" {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+		os.Args = append(os.Args, strings.Fields(role)...)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

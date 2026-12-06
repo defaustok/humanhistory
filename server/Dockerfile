@@ -12,4 +12,3 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/humanhistory /humanhistory
 USER nonroot:nonroot
 ENTRYPOINT ["/humanhistory"]
-CMD ["api"]
