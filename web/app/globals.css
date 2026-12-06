@@ -1,0 +1,469 @@
+@import "tailwindcss";
+
+/*
+ * HumanHistory (docs/PLAN.md §12): an editorial page with precise geometry.
+ * Geist for the date, numbers and labels; Literata for the essay.
+ * Everything is hand-written CSS; Tailwind is only here for its reset.
+ * At rest nothing moves. Motion animates transform and opacity only.
+ */
+
+:root {
+  --bg: #fbfaf7;
+  --ink: #111110;
+  --ink-2: #3d3c38;
+  --muted: #6b6963; /* 5.3:1 on --bg */
+  --rule: rgba(17, 17, 16, 0.12);
+  --skeleton: rgba(17, 17, 16, 0.06);
+  --fade-from: rgba(251, 250, 247, 0);
+  --dial-h: 204px;
+  --gutter: clamp(16px, 5vw, 48px);
+  --measure: 36rem;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121211;
+    --ink: #ecebe6;
+    --ink-2: #c6c4bd;
+    --muted: #918f88; /* 5.9:1 on --bg */
+    --rule: rgba(236, 235, 230, 0.14);
+    --skeleton: rgba(236, 235, 230, 0.07);
+    --fade-from: rgba(18, 18, 17, 0);
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --dial-h: 150px;
+  }
+}
+
+html {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100svh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body), Georgia, "Times New Roman", serif;
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+a {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--rule);
+  transition: text-decoration-color 0.2s ease-out;
+}
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ───────────── page frame ───────────── */
+
+.shell {
+  min-height: 100svh;
+  padding: 0 var(--gutter) calc(var(--dial-h) + 3rem);
+}
+
+.masthead {
+  padding-top: clamp(2.5rem, 8vh, 5.5rem);
+  text-align: center;
+}
+
+/* ───────────── the date ───────────── */
+
+.date-heading {
+  position: relative; /* offset parent for the FLIP measurements */
+  margin: 0;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 500;
+  font-size: clamp(2rem, 0.6rem + 6vw, 4.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum", "lnum";
+  color: var(--ink);
+}
+.date-heading time {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+}
+.dh-part {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+.dh-ord {
+  align-self: flex-start;
+  margin: 0.3em 0 0 0.05em;
+  font-size: 0.36em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+.dh-of {
+  margin-left: 0.24em;
+  font-weight: 300;
+  color: var(--muted);
+}
+.dh-month,
+.dh-year {
+  margin-left: 0.24em;
+}
+.dh-empty {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.roll {
+  display: inline-block;
+}
+.roll-out {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+number-flow-react {
+  --number-flow-mask-height: 0.18em;
+}
+
+/* ───────────── the day ───────────── */
+
+.column {
+  position: relative;
+}
+
+.day {
+  position: relative;
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding-top: 1.1rem;
+}
+
+.day-inner {
+  transition: opacity 0.25s ease-out;
+}
+/* While the dial moves, the essay steps back. */
+.scrubbing .day-inner {
+  opacity: 0.45;
+}
+
+.day-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  row-gap: 0.2rem;
+  margin: 0 0 2.75rem;
+  /* May run a little wider than the essay column, never past the gutters. */
+  margin-inline: max(-4rem, calc((100% - (100vw - 2 * var(--gutter))) / 2));
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.6;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--muted);
+}
+.day-meta .sep {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 0.85em;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+}
+.meta-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+.day-meta .tag {
+  display: inline-flex;
+  align-items: center;
+}
+.sig-value {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.day-title {
+  margin: 0 auto 2rem;
+  max-width: 30ch;
+  text-align: center;
+  font-family: var(--font-body), Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(1.75rem, 1.25rem + 1.7vw, 2.6rem);
+  line-height: 1.12;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+.day-title::after {
+  content: "";
+  display: block;
+  width: 2rem;
+  height: 1px;
+  margin: 1.75rem auto 0;
+  background: var(--ink);
+  opacity: 0.5;
+}
+
+.essay p {
+  margin: 0 0 1.1em;
+  font-size: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+  line-height: 1.7;
+  color: var(--ink);
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  hyphenate-limit-chars: 10 4 4; /* only long words break */
+  text-wrap: pretty;
+  font-kerning: normal;
+}
+.essay em {
+  font-style: italic;
+}
+.essay strong {
+  font-weight: 650;
+}
+
+.missing .day-title::after {
+  display: none;
+}
+.missing .essay p {
+  text-align: center;
+  color: var(--ink-2);
+}
+
+.retry {
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--ink);
+  padding: 0 0 1px;
+  cursor: pointer;
+}
+
+/* ───────────── loading placeholder (static) ───────────── */
+
+.day-skeleton {
+  position: absolute;
+  inset: 1.1rem 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  animation: hh-fade-in 0.2s ease-out both;
+}
+.sk {
+  display: block;
+  border-radius: 3px;
+  background: var(--skeleton);
+}
+.sk-meta {
+  width: 42%;
+  height: 0.6rem;
+  margin-bottom: 2.9rem;
+}
+.sk-title {
+  width: 64%;
+  height: 2rem;
+  margin-bottom: 3.9rem;
+}
+.sk-line {
+  align-self: flex-start;
+  height: 0.85rem;
+  margin-bottom: 1.05rem;
+}
+@keyframes hh-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ───────────── colophon ───────────── */
+
+.colophon {
+  max-width: var(--measure);
+  margin: 4.5rem auto 0;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--rule);
+  text-align: center;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-size: 0.8rem;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.colophon p {
+  margin: 0 0 0.3rem;
+}
+.colophon .donate {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+/* ───────────── the dial ───────────── */
+
+.dial {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  height: var(--dial-h);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--bg);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-y;
+}
+/* Text scrolling toward the dial fades out before it reaches the marker. */
+.dial::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 48px;
+  background: linear-gradient(to bottom, var(--fade-from), var(--bg));
+  pointer-events: none;
+}
+.dial:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -6px;
+  border-radius: 10px;
+}
+
+.dial-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.dial-ticks {
+  stroke: var(--ink);
+  stroke-linecap: butt;
+  fill: none;
+}
+.dial-labels text {
+  fill: var(--ink);
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
+  pointer-events: none;
+}
+.dial-month {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dial-year {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.dial-marker {
+  fill: var(--ink);
+}
+
+.dial-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  text-align: center;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.dial-proxy {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ───────────── small screens ───────────── */
+
+@media (max-width: 639px) {
+  .masthead {
+    padding-top: 2.25rem;
+  }
+  /* Two tidy rows on phones: weekday and score, then the tags spaced without dots. */
+  .day-meta {
+    flex-direction: column;
+    margin-bottom: 2rem;
+    font-size: 0.66rem;
+  }
+  .day-meta .meta-sep,
+  .day-meta .tag-sep {
+    display: none;
+  }
+  .meta-tags {
+    column-gap: 1.3em;
+  }
+  .day-title {
+    margin-bottom: 1.6rem;
+  }
+  .dial-hint {
+    display: none;
+  }
+}
+
+/* ───────────── reduced motion ───────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .day-inner,
+  a {
+    transition: none;
+  }
+  .day-skeleton {
+    animation: none;
+  }
+}
