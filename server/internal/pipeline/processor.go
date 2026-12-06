@@ -437,11 +437,24 @@ func (p *Processor) saveEssay(ctx context.Context, d time.Time, o writer.Output,
 		return err
 	}
 	if status == "published" {
-		if err := p.Reval.Day(ctx, day.Format(d)); err != nil {
-			p.Log.Warn("revalidate failed", "day", day.Format(d), "err", err)
-		}
+		p.Revalidate(ctx, d)
 	}
 	return nil
+}
+
+// Revalidate refreshes the web cache for d and its published neighbours (whose prev/next links change).
+func (p *Processor) Revalidate(ctx context.Context, d time.Time) {
+	var ns []string
+	if prev, next, err := p.Store.Neighbors(ctx, d); err == nil {
+		for _, t := range []*time.Time{prev, next} {
+			if t != nil {
+				ns = append(ns, day.Format(t.UTC()))
+			}
+		}
+	}
+	if err := p.Reval.Day(ctx, day.Format(d), ns...); err != nil {
+		p.Log.Warn("revalidate failed", "day", day.Format(d), "err", err)
+	}
 }
 
 func allowedRefs(ds dossier.Dossier) map[int64]bool {

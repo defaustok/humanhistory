@@ -17,12 +17,19 @@ type Revalidator struct {
 	HTTP   *http.Client
 }
 
-// Day revalidates the tags for one day plus the index and latest views.
-func (r *Revalidator) Day(ctx context.Context, date string) error {
+// Day revalidates one day plus the index and latest views. Pass the day's published neighbours too:
+// their prev/next links change when a day between them is published.
+func (r *Revalidator) Day(ctx context.Context, date string, neighbours ...string) error {
 	if r.URL == "" || r.Secret == "" {
 		return nil
 	}
-	body, _ := json.Marshal(map[string]any{"tags": []string{"day:" + date, "index", "latest"}})
+	tags := []string{"day:" + date, "index", "latest"}
+	for _, n := range neighbours {
+		if n != "" {
+			tags = append(tags, "day:"+n)
+		}
+	}
+	body, _ := json.Marshal(map[string]any{"tags": tags})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.URL, bytes.NewReader(body))
 	if err != nil {
 		return err

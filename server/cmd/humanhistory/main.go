@@ -41,6 +41,7 @@ commands:
   admin run --day D           run one day end-to-end and publish it
   admin collect --day D       collect sources for one day (no AI)
   admin rerun --day D --from S  reset a day to status S (pending|collected|briefed|ready)
+  admin revalidate --day D    refresh the web cache for a day and its neighbours
   admin backfill pause|resume
   eval --days D1,D2 [--model M] [--out DIR]   write draft essays (not published) for review
 `
@@ -212,6 +213,13 @@ func runAdmin(ctx context.Context, log *slog.Logger, args []string) error {
 				return err
 			}
 			return p.Collect(ctx, d)
+		case "revalidate":
+			d, err := parseDay()
+			if err != nil {
+				return err
+			}
+			p.Revalidate(ctx, d)
+			return nil
 		case "rerun":
 			d, err := parseDay()
 			if err != nil {
