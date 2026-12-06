@@ -6,7 +6,9 @@ RUN go mod download
 COPY . .
 RUN go build -ldflags="-s -w" -o /out/humanhistory ./cmd/humanhistory
 
-FROM gcr.io/distroless/static-debian12:nonroot
+# Alpine rather than distroless so `railway ssh` has a shell for admin commands (e.g. /humanhistory admin status).
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 10001 app
 COPY --from=build /out/humanhistory /humanhistory
-USER nonroot:nonroot
+USER app
 ENTRYPOINT ["/humanhistory"]

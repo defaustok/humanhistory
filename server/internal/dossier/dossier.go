@@ -42,6 +42,9 @@ type Dossier struct {
 	AlsoNoted []string `json:"also_noted,omitempty"`
 	Attention []string `json:"attention,omitempty"`
 	Tech      []string `json:"tech,omitempty"`
+	// Research is the web research memo for the day (empty when research was skipped or failed).
+	Research     string `json:"research,omitempty"`
+	ResearchDone bool   `json:"research_done,omitempty"`
 }
 
 // Budget controls how much text goes in.
@@ -277,7 +280,12 @@ func (d Dossier) Render() string {
 		}
 		b.WriteString("</technologists>\n")
 	}
-	fmt.Fprintf(&b, "\nWrite the page of human history for %s, %s.", d.Weekday, d.Date)
+	if d.Research != "" {
+		b.WriteString("\n<field_reports note=\"reporting gathered from the web for this day by your research desk; same grounding rules, never name outlets\">\n")
+		b.WriteString(esc(d.Research))
+		b.WriteString("\n</field_reports>\n")
+	}
+	fmt.Fprintf(&b, "\nWrite your entry for %s, %s, in your study of humanity. The subject is the species; this material is only the evidence. Pick the few threads that reveal the most about humans, speak as yourself, and do not write a news summary.", d.Weekday, d.Date)
 	return b.String()
 }
 

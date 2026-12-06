@@ -12,3 +12,8 @@ var Charter string
 //
 //go:embed brief.md
 var Brief string
+
+// Research is the system prompt for the web research step (web_search + web_fetch) that runs before the writer.
+//
+//go:embed research.md
+var Research string

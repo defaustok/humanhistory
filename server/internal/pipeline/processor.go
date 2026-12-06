@@ -18,9 +18,11 @@ import (
 	"github.com/defaustok/humanhistory/server/internal/config"
 	"github.com/defaustok/humanhistory/server/internal/day"
 	"github.com/defaustok/humanhistory/server/internal/dossier"
+	"github.com/defaustok/humanhistory/server/internal/httpx"
 	"github.com/defaustok/humanhistory/server/internal/llm"
 	"github.com/defaustok/humanhistory/server/internal/notify"
 	"github.com/defaustok/humanhistory/server/internal/publish"
+	"github.com/defaustok/humanhistory/server/internal/research"
 	"github.com/defaustok/humanhistory/server/internal/sources/gdelt"
 	"github.com/defaustok/humanhistory/server/internal/sources/hn"
 	"github.com/defaustok/humanhistory/server/internal/sources/publisher"
@@ -320,6 +322,56 @@ func (p *Processor) Finalize(ctx context.Context, d time.Time) error {
 	return p.Store.SaveDossier(ctx, d, ds, tokens)
 }
 
+// ensureResearch runs the web research step once per day for recent days and stores the memo in the dossier.
+// Failures never block the essay: the writer simply works from the dossier alone.
+func (p *Processor) ensureResearch(ctx context.Context, d time.Time) {
+	if !p.Cfg.ResearchEnabled || p.LLM == nil {
+		return
+	}
+	age := int(time.Since(day.End(d)).Hours() / 24)
+	if age > p.Cfg.ResearchMaxAgeDays {
+		return // older days: search would surface later reporting (hindsight)
+	}
+	row, err := p.Store.GetDay(ctx, d)
+	if err != nil {
+		return
+	}
+	var ds dossier.Dossier
+	if json.Unmarshal(row.Dossier, &ds) != nil || ds.ResearchDone {
+		return
+	}
+	log := p.Log.With("day", day.Format(d), "step", "research")
+	cutoff := day.End(d).Add(12 * time.Hour)
+	if now := time.Now().UTC(); cutoff.After(now) {
+		cutoff = now
+	}
+	t0 := time.Now()
+	res, err := research.Run(ctx, p.LLM, ds, cutoff, research.Options{
+		Model: p.Cfg.ResearchModel, MaxSearches: p.Cfg.ResearchMaxSearches, MaxFetches: p.Cfg.ResearchMaxFetches, MaxStories: 8,
+	})
+	if res.RequestID != "" {
+		dd := d
+		p.LLM.Record(ctx, &dd, "research", p.Cfg.ResearchModel, false, res.RequestID, res.Usage)
+	}
+	if err != nil {
+		log.Warn("research failed; writing without it", "err", err)
+	}
+	srcs := make([]store.ResearchSource, 0, len(res.Sources))
+	for _, s := range res.Sources {
+		srcs = append(srcs, store.ResearchSource{URL: s.URL, Title: s.Title, Domain: httpx.Domain(s.URL)})
+	}
+	if err := p.Store.AddResearchSources(ctx, d, srcs); err != nil {
+		log.Warn("store research sources", "err", err)
+	}
+	ds.Research, ds.ResearchDone = res.Memo, true
+	if err := p.Store.SaveDossier(ctx, d, ds, dossier.EstimateTokens(ds.Render())); err != nil {
+		log.Warn("save dossier with research", "err", err)
+		return
+	}
+	log.Info("research done", "memo_words", len(strings.Fields(res.Memo)), "sources", len(srcs),
+		"searches", res.Usage.WebSearches, "took", time.Since(t0).Round(time.Second))
+}
+
 func signalLines(data store.DayData) dossier.Signals {
 	var sig dossier.Signals
 	for _, raw := range data.Signals["pageview_spike"] {
@@ -421,6 +473,7 @@ func (p *Processor) RunSync(ctx context.Context, d time.Time, mode, finalStatus 
 		case "briefed":
 			stepErr = wrap("finalize", p.Finalize(ctx, d))
 		case "ready", "writing":
+			p.ensureResearch(ctx, d)
 			stepErr = wrap("write", p.WriteSync(ctx, d, finalStatus))
 		case "draft":
 			if finalStatus == "draft" {

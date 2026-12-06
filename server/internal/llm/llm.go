@@ -26,7 +26,10 @@ var Prices = map[string]Pricing{
 }
 
 // Usage is the token usage of one response.
-type Usage struct{ Input, CacheWrite, CacheRead, Output int64 }
+type Usage struct{ Input, CacheWrite, CacheRead, Output, WebSearches int64 }
+
+// WebSearchPrice is the per-search charge of the server-side web_search tool ($10 per 1,000).
+const WebSearchPrice = 0.01
 
 // Cost prices usage for a model. Unknown models are priced as Fable (conservative).
 func Cost(model string, u Usage, batch bool) float64 {
@@ -38,6 +41,7 @@ func Cost(model string, u Usage, batch bool) float64 {
 	if batch {
 		c *= 0.5
 	}
+	c += float64(u.WebSearches) * WebSearchPrice
 	return math.Round(c*1e6) / 1e6
 }
 

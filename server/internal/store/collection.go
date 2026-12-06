@@ -335,3 +335,20 @@ func orEmpty(m map[string]any) map[string]any {
 	}
 	return m
 }
+
+// ResearchSource is a page the web research step cited or fetched (backend only, never shown).
+type ResearchSource struct {
+	URL, Title, Domain string
+}
+
+// AddResearchSources records research sources for a day as documents of kind "research".
+func (s *Store) AddResearchSources(ctx context.Context, d time.Time, srcs []ResearchSource) error {
+	for _, src := range srcs {
+		if _, err := s.Pool.Exec(ctx, `INSERT INTO documents (day, kind, url, url_hash, title, domain, fetch_status)
+			VALUES ($1,'research',$2,$3,$4,$5,'ok') ON CONFLICT (day, url_hash) DO NOTHING`,
+			d, src.URL, URLHash(src.URL), src.Title, src.Domain); err != nil {
+			return err
+		}
+	}
+	return nil
+}
