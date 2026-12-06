@@ -1,0 +1,26 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# go
+/server/bin/
+*.test
+*.out
+coverage.*
+
+# node / next
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.pnpm-store/
+
+# eval outputs & local data
+/eval/out/
+*.local
+.DS_Store
+.vercel
+.railway/
