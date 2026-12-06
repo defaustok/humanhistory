@@ -157,10 +157,11 @@ for (const vp of viewports) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   const i = days.findIndex((d) => d.date.endsWith("-01") && d.date.slice(5, 7) !== days[0].date.slice(5, 7));
+  // A young chronicle may not cross a month yet; then only the year strip is taken.
   const strips = [
-    { name: "roll-month", url: `${base}/${days[i - 1].date}`, key: "ArrowRight" },
+    i > 0 && { name: "roll-month", url: `${base}/${days[i - 1].date}`, key: "ArrowRight" },
     { name: "roll-year", url: `${base}/2001-01-01`, key: "Home" },
-  ];
+  ].filter(Boolean);
   for (const s of strips) {
     await open(page, s.url);
     await page.waitForTimeout(400);

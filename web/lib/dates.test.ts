@@ -72,6 +72,11 @@ describe("tickLabels", () => {
   it("labels across gaps in the record", () => {
     expect(tickLabels(["2026-01-30", "2026-03-02"])).toEqual([null, "Mar"]);
   });
+  it("labels the first day when it opens a month or a year", () => {
+    expect(tickLabels(["2026-12-01", "2026-12-02"])).toEqual(["Dec", null]);
+    expect(tickLabels(["2027-01-01", "2027-01-02"])).toEqual(["2027", null]);
+    expect(tickLabels(["2022-11-30", "2022-12-01"])).toEqual([null, "Dec"]);
+  });
 });
 
 describe("nearestIndex", () => {

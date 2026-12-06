@@ -85,7 +85,11 @@ export function monthShort(date: string): string {
 /** Dial tick labels: the month name where the month changes, the year where the year changes. */
 export function tickLabels(dates: string[]): (string | null)[] {
   return dates.map((d, i) => {
-    if (i === 0) return null;
+    if (i === 0) {
+      // The chronicle's first day has no neighbour to compare with: mark it only when it opens a month or year.
+      if (d.slice(5) === "01-01") return d.slice(0, 4);
+      return d.slice(8) === "01" ? monthShort(d) : null;
+    }
     const prev = dates[i - 1];
     if (d.slice(0, 4) !== prev.slice(0, 4)) return d.slice(0, 4);
     if (d.slice(5, 7) !== prev.slice(5, 7)) return monthShort(d);
