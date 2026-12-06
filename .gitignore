@@ -24,3 +24,7 @@ out/
 .DS_Store
 .vercel
 .railway/
+
+# Claude Code local state
+/.claude/worktrees/
+/.claude/settings.local.json

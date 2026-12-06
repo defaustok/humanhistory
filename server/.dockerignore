@@ -1,0 +1,6 @@
+bin/
+eval/
+*.md
+!prompts/*.md
+.env
+.env.*
