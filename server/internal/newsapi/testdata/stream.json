@@ -1,0 +1,599 @@
+{
+ "recentActivityArticles": {
+  "activity": [
+   {
+    "uri": "9578384011",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "08:49:45",
+    "dateTime": "2026-12-09T08:49:45Z",
+    "dateTimePub": "2026-12-09T08:33:09Z",
+    "dataType": "news",
+    "sim": 0.8078431487083435,
+    "url": "https://www.thejakartapost.com/indonesia/2026/12/09/military-sends-aid-to-riot-hit-papua-as-5100-evacuated",
+    "title": "Military sends aid to riot-hit Papua as 5,100 evacuated - Archipelago - The Jakarta Post",
+    "body": "he Indonesian Military (TNI) distributed food and medicine on Wednesday to the restive easternmost Papua region after evacuating more than 5,100 people from a town hit by deadly riots sparked by an attack on Papuans elsewhere in the country. Violence",
+    "source": {
+     "uri": "thejakartapost.com",
+     "dataType": "news",
+     "title": "The Jakarta Post",
+     "location": {
+      "type": "place",
+      "label": {
+       "eng": "Jakarta"
+      },
+      "country": {
+       "type": "country",
+       "label": {
+        "eng": "Indonesia"
+       }
+      }
+     },
+     "ranking": {
+      "importanceRank": 94626,
+      "alexaGlobalRank": 95484,
+      "alexaCountryRank": 6471
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.4431372549019608,
+    "wgt": 18,
+    "relevance": 18
+   },
+   {
+    "uri": "9578218326",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "06:42:49",
+    "dateTime": "2026-12-09T06:42:49Z",
+    "dateTimePub": "2026-12-09T06:37:00Z",
+    "dataType": "news",
+    "sim": 0.7921568751335144,
+    "url": "https://home.nzcity.co.nz/news/article.aspx?id=459590",
+    "title": "Thousands evacuated from riot-hit Papua city as Indonesia makes 'hoax' arrests",
+    "body": "Indonesian police have arrested eight people suspected of spreading false news that triggered riots claiming the lives of 60 people in the restive Papua region last week. Indonesian police have arrested eight people suspected of spreading false news that triggered",
+    "source": {
+     "uri": "home.nzcity.co.nz",
+     "dataType": "news",
+     "title": "NZCity",
+     "location": {
+      "type": "country",
+      "label": {
+       "eng": "New Zealand"
+      }
+     },
+     "ranking": {
+      "importanceRank": 510791,
+      "alexaGlobalRank": 356704,
+      "alexaCountryRank": 1810
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.4352941176470588,
+    "wgt": 17,
+    "relevance": 17
+   },
+   {
+    "uri": "9578179617",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "06:09:19",
+    "dateTime": "2026-12-09T06:09:19Z",
+    "dateTimePub": "2026-12-09T00:00:00Z",
+    "dataType": "news",
+    "sim": 0.5647059082984924,
+    "url": "https://foreignpolicy.com/2026/12/09/west-papua-indonesia-riots-students-independence/",
+    "title": "Anger Against Indonesia Erupts in Papua",
+    "body": "Jakarta's top-down approach may have fueled the long-standing conflict. Welcome to Foreign Policy's Southeast Asia Brief. The highlights this week: Riots in Indonesia's West Papua region are sparked by a mob attack on students; Thailand's opposition kicks off a marathon",
+    "source": {
+     "uri": "foreignpolicy.com",
+     "dataType": "news",
+     "title": "Foreign Policy",
+     "location": {
+      "type": "country",
+      "label": {
+       "eng": "United States"
+      }
+     },
+     "ranking": {
+      "importanceRank": 54734,
+      "alexaGlobalRank": 37456,
+      "alexaCountryRank": 15342
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.4901960784313726,
+    "wgt": 17,
+    "relevance": 17
+   },
+   {
+    "uri": "9579115901",
+    "lang": "spa",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "16:55:44",
+    "dateTime": "2026-12-09T16:55:44Z",
+    "dateTimePub": "2026-12-09T16:51:00Z",
+    "dataType": "news",
+    "sim": 0.9137254953384399,
+    "url": "https://www.milenio.com/internacional/evacuan-miles-personas-indonesia-disturbios-ataque-universitarios",
+    "title": "Evacúan miles de personas en Indonesia tras disturbios en la región",
+    "body": "La violencia arrancó el martes de la semana pasada, cuando fueron convocadas manifestaciones multitudinarias en varios lugares del país. Las fuerzas armadas de Indonesia dijeron que más de 5 mil 100 personas fueron evacuadas de un pueblo golpeado por motines",
+    "source": {
+     "uri": "milenio.com",
+     "dataType": "news",
+     "title": "Milenio.com",
+     "location": {
+      "type": "place",
+      "label": {
+       "eng": "Monterrey"
+      },
+      "country": {
+       "type": "country",
+       "label": {
+        "eng": "Mexico"
+       }
+      }
+     },
+     "ranking": {
+      "importanceRank": 10418,
+      "alexaGlobalRank": 3784,
+      "alexaCountryRank": 76
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": null,
+    "wgt": 15,
+    "relevance": 15
+   },
+   {
+    "uri": "9578407514",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "09:06:23",
+    "dateTime": "2026-12-09T09:06:23Z",
+    "dateTimePub": "2026-12-09T09:04:16Z",
+    "dataType": "news",
+    "sim": 0.6941176652908325,
+    "url": "https://thesun.my/news/indonesia-sends-aid-to-papua-after-riots-displace-thousands/",
+    "title": "Indonesia sends aid to Papua after riots displace thousands",
+    "body": "The attack on the students in Kendari triggered anger in Papua and further afield, fuelled by disinformation exaggerating the death toll JAYAPURA: Indonesia distributed food and medicine on Wednesday to the restive easternmost Papua region after evacuating more than 5,100",
+    "source": {
+     "uri": "thesun.my",
+     "dataType": "news",
+     "title": "thesun.my",
+     "location": {
+      "type": "country",
+      "label": {
+       "eng": "Malaysia"
+      }
+     },
+     "ranking": {
+      "importanceRank": 1000000
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.4666666666666667,
+    "wgt": 15,
+    "relevance": 15
+   },
+   {
+    "uri": "9578382793",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "08:48:47",
+    "dateTime": "2026-12-09T08:48:47Z",
+    "dateTimePub": "2026-12-09T08:48:13Z",
+    "dataType": "news",
+    "sim": 0.6901960968971252,
+    "url": "https://www.thestar.com.my/aseanplus/aseanplus-news/2026/12/09/indonesia-sends-aid-to-riot-hit-papua-as-5100-evacuated",
+    "title": "Indonesia sends aid to riot-hit Papua as 5,100 evacuated",
+    "body": "JAYAPURA, Papua: Indonesia distributed food and medicine on Wednesday (Dec 9) to the restive easternmost Papua region after evacuating more than 5,100 people from a town hit by deadly riots sparked by an attack on Papuans elsewhere in the archipelago.",
+    "source": {
+     "uri": "thestar.com.my",
+     "dataType": "news",
+     "title": "The Star ",
+     "location": {
+      "type": "country",
+      "label": {
+       "eng": "Malaysia"
+      }
+     },
+     "ranking": {
+      "importanceRank": 15372,
+      "alexaGlobalRank": 6333,
+      "alexaCountryRank": 42
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.4431372549019608,
+    "wgt": 15,
+    "relevance": 15
+   },
+   {
+    "uri": "9578182658",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "06:12:01",
+    "dateTime": "2026-12-09T06:12:01Z",
+    "dateTimePub": "2026-12-09T06:05:58Z",
+    "dataType": "news",
+    "sim": 0.5921568870544434,
+    "url": "https://www.intellinews.com/indonesia-moves-fast-on-papua-hoaxers-slower-on-the-killings/",
+    "title": "Indonesia moves fast on Papua hoaxers, slower on the killings - IntelliNews",
+    "body": "Police named eight hoax suspects and three over Kendari's dormitory attack; two Wamena murder suspects remain publicly unidentified, where 39 died. * Two people police say first posted the 18-deaths claim are on the wanted list, among them TPNPB spokesman",
+    "source": {
+     "uri": "intellinews.com",
+     "dataType": "news",
+     "title": "Intellinews                        ",
+     "location": {
+      "type": "country",
+      "label": {
+       "eng": "United Kingdom"
+      }
+     },
+     "ranking": {
+      "importanceRank": 138791,
+      "alexaGlobalRank": 196522,
+      "alexaCountryRank": 182772
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.3725490196078431,
+    "wgt": 15,
+    "relevance": 15
+   },
+   {
+    "uri": "9579206661",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "18:05:20",
+    "dateTime": "2026-12-09T18:05:20Z",
+    "dateTimePub": "2026-07-06T00:00:00Z",
+    "dataType": "news",
+    "sim": 0.7137255072593689,
+    "url": "https://www.newagebd.net/post/asia/326188/indonesia-orders-forces-to-prevent-wider-violence-in-papua",
+    "title": "Indonesia orders forces to prevent wider violence in Papua",
+    "body": "Indonesia's president ordered security forces to prevent the outbreak of wider 'interethnic' conflict in the restive Papua region, the government said Wednesday, after evacuating more than 5,100 people from a town hit by deadly riots. Violence erupted in Papua following",
+    "source": {
+     "uri": "newagebd.net",
+     "dataType": "news",
+     "title": "newagebd.net",
+     "location": {
+      "type": "place",
+      "label": {
+       "eng": "Dhaka"
+      },
+      "country": {
+       "type": "country",
+       "label": {
+        "eng": "Bangladesh"
+       }
+      }
+     },
+     "ranking": {
+      "importanceRank": 1000000
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.5058823529411764,
+    "wgt": 14,
+    "relevance": 14
+   },
+   {
+    "uri": "9578705621",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "12:21:34",
+    "dateTime": "2026-12-09T12:21:34Z",
+    "dateTimePub": "2026-12-09T11:45:00Z",
+    "dataType": "news",
+    "sim": 0.7137255072593689,
+    "url": "https://www.bangkokpost.com/world/3369390/indonesia-tries-to-stop-deadly-violence-in-papua",
+    "title": "Indonesia tries to stop deadly violence in Papua",
+    "body": "JAYAPURA, Indonesia - Indonesia's president ordered security forces to prevent the outbreak of wider \"interethnic\" conflict in the restive Papua region, the government said Wednesday, after evacuating more than 5,100 people from a town hit by deadly riots. Violence erupted",
+    "source": {
+     "uri": "bangkokpost.com",
+     "dataType": "news",
+     "title": "Bangkok Post",
+     "location": {
+      "type": "place",
+      "label": {
+       "eng": "Bangkok"
+      },
+      "country": {
+       "type": "country",
+       "label": {
+        "eng": "Thailand"
+       }
+      }
+     },
+     "ranking": {
+      "importanceRank": 36669,
+      "alexaGlobalRank": 20693,
+      "alexaCountryRank": 468
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.5137254901960784,
+    "wgt": 14,
+    "relevance": 14
+   },
+   {
+    "uri": "9578565750",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "10:51:25",
+    "dateTime": "2026-12-09T10:51:25Z",
+    "dateTimePub": "2026-12-09T10:43:11Z",
+    "dataType": "news",
+    "sim": 0.6627451181411743,
+    "url": "https://www.channelnewsasia.com/asia/indonesia-papua-riots-security-6651251",
+    "title": "Indonesia steps up security in riot-hit Papua ahead of further protests",
+    "body": "Protests turned into the deadliest unrest in years last week in restive Papua, killing 62 people and displacing thousands. JAKARTA: Indonesia has deployed 1,900 police officers to step up security in its restive easternmost region of Papua, the government said",
+    "source": {
+     "uri": "channelnewsasia.com",
+     "dataType": "news",
+     "title": "CNA",
+     "location": {
+      "type": "country",
+      "label": {
+       "eng": "Singapore"
+      }
+     },
+     "ranking": {
+      "importanceRank": 11339,
+      "alexaGlobalRank": 4269,
+      "alexaCountryRank": 20
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.1764705882352942,
+    "wgt": 14,
+    "relevance": 14
+   },
+   {
+    "uri": "9579426264",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "21:13:29",
+    "dateTime": "2026-12-09T21:13:29Z",
+    "dateTimePub": "2026-12-09T16:58:29Z",
+    "dataType": "news",
+    "sim": 0.5803921818733215,
+    "url": "https://www.nytimes.com/2026/12/09/business/economy/heres-the-latest.html",
+    "title": "Here's the latest.",
+    "body": "The Federal Reserve raised interest rates for the second time in three months on Wednesday, and officials signaled at least two more increases to come in 2027, as the central bank stepped up its efforts to quell worsening inflation. The",
+    "source": {
+     "uri": "nytimes.com",
+     "dataType": "news",
+     "title": "The New York Times",
+     "location": {
+      "type": "place",
+      "label": {
+       "eng": "New York City"
+      },
+      "country": {
+       "type": "country",
+       "label": {
+        "eng": "United States"
+       }
+      }
+     },
+     "ranking": {
+      "importanceRank": 350,
+      "alexaGlobalRank": 71,
+      "alexaCountryRank": 18
+     }
+    },
+    "eventUri": "eng-12260125",
+    "sentiment": 0.06666666666666665,
+    "wgt": 350,
+    "relevance": 1
+   },
+   {
+    "uri": "9579084402",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "16:31:48",
+    "dateTime": "2026-12-09T16:31:48Z",
+    "dateTimePub": "2026-12-09T16:31:16Z",
+    "dataType": "news",
+    "sim": 0.6745098233222961,
+    "url": "https://weather.com/2026/12/09/science/space/video/geminids-meteor-shower-peak-watch-guide",
+    "title": "Geminid meteor shower: when and how to watch the peak",
+    "body": "The Geminids, the strongest meteor shower of the year, peak the night of Sunday, Dec. 13, into Monday, Dec. 14, with up to 120 meteors per hour. Unlike most showers, the Geminids offer good activity before midnight, and the moon",
+    "source": {
+     "uri": "weather.com",
+     "dataType": "news",
+     "title": "The Weather Channel",
+     "location": {
+      "type": "place",
+      "label": {
+       "eng": "Atlanta, Georgia"
+      },
+      "country": {
+       "type": "country",
+       "label": {
+        "eng": "United States"
+       }
+      }
+     },
+     "ranking": {
+      "importanceRank": 270,
+      "alexaGlobalRank": 57,
+      "alexaCountryRank": 34
+     }
+    },
+    "eventUri": "eng-12258800",
+    "sentiment": 0.2862745098039217,
+    "wgt": 270,
+    "relevance": 1
+   },
+   {
+    "uri": "9578587239",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "11:05:45",
+    "dateTime": "2026-12-09T11:05:45Z",
+    "dateTimePub": "2026-12-09T10:48:00Z",
+    "dataType": "news",
+    "sim": 0.8627451062202454,
+    "url": "https://weather.com/2026/12/09/science/space/how-to-watch-geminids-meteor-shower",
+    "title": "How to watch the Geminids, the year's strongest meteor shower",
+    "body": "Geminids: The year's strongest meteor shower peaks this weekend The strongest meteor shower of the year, the Geminids, is peaking soon. And it offers something special too: good activity before midnight, something most meteor showers can't offer. This can be",
+    "source": {
+     "uri": "weather.com",
+     "dataType": "news",
+     "title": "The Weather Channel",
+     "location": {
+      "type": "place",
+      "label": {
+       "eng": "Atlanta, Georgia"
+      },
+      "country": {
+       "type": "country",
+       "label": {
+        "eng": "United States"
+       }
+      }
+     },
+     "ranking": {
+      "importanceRank": 270,
+      "alexaGlobalRank": 57,
+      "alexaCountryRank": 34
+     }
+    },
+    "eventUri": "eng-12258800",
+    "sentiment": 0.3803921568627451,
+    "wgt": 270,
+    "relevance": 1
+   },
+   {
+    "uri": "9578520046",
+    "lang": "ind",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "10:20:19",
+    "dateTime": "2026-12-09T10:20:19Z",
+    "dateTimePub": "2026-12-09T10:20:02Z",
+    "dataType": "news",
+    "sim": 0.7254902124404907,
+    "url": "https://tirto.id/gubernur-papua-minta-operasi-tni-polri-cegah-korban-jiwa-oap-ieFe",
+    "title": "Gubernur Papua Minta Operasi TNI-Polri Cegah Korban Jiwa OAP",
+    "body": "Gubernur Papua Mathius Fakhiri meminta Panglima TNI dan Kapolri memastikan operasi keamanan di Papua tidak memakan korban jiwa Orang Asli Papua (OAP). tirto.id - Gubernur Papua, Komjen (Purn) Mathius Derek Fakhiri, meminta TNI dan Polri memperhitungkan secara matang setiap operasi",
+    "source": {
+     "uri": "tirto.id",
+     "dataType": "news",
+     "title": "tirto.id",
+     "location": {
+      "type": "country",
+      "label": {
+       "eng": "Indonesia"
+      }
+     },
+     "ranking": {
+      "importanceRank": 14061,
+      "alexaGlobalRank": 5594,
+      "alexaCountryRank": 170
+     }
+    },
+    "eventUri": "ind-1255269",
+    "sentiment": null,
+    "wgt": 29,
+    "relevance": 29
+   },
+   {
+    "uri": "9578697950",
+    "lang": "ind",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "12:16:24",
+    "dateTime": "2026-12-09T12:16:24Z",
+    "dateTimePub": "2026-12-09T12:09:36Z",
+    "dataType": "news",
+    "sim": 0.6078431606292725,
+    "url": "https://www.suara.com/news/2026/12/09/190936/12400-warga-masih-mengungsi-akibat-kerusuhan-papua-jumlahnya-diprediksi-bertambah?page=all",
+    "title": "12.400 Warga Masih Mengungsi akibat Kerusuhan Papua, Jumlahnya Diprediksi Bertambah",
+    "body": "Polri mengerahkan personel kesehatan dan tim pemulihan trauma serta menyalurkan bantuan kemanusiaan. Suara.com - Sebanyak 12.400 warga masih mengungsi akibat kerusuhan yang melanda sejumlah wilayah di Tanah Papua. Jumlah pengungsi tersebut diperkirakan masih akan bertambah, terutama di Kota Jayapura dan",
+    "source": {
+     "uri": "suara.com",
+     "dataType": "news",
+     "title": "suara.com",
+     "location": {
+      "type": "place",
+      "label": {
+       "eng": "Jakarta"
+      },
+      "country": {
+       "type": "country",
+       "label": {
+        "eng": "Indonesia"
+       }
+      }
+     },
+     "ranking": {
+      "importanceRank": 1000000
+     }
+    },
+    "eventUri": "ind-1255269",
+    "sentiment": null,
+    "wgt": 19,
+    "relevance": 19
+   },
+   {
+    "uri": "9579213049",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "18:08:59",
+    "dateTime": "2026-12-09T18:08:59Z",
+    "dateTimePub": "2026-12-09T18:00:00Z",
+    "dataType": "news",
+    "sim": 0,
+    "url": "https://weather.com/atmosphere/reviews/last-minute-gift-ideas-that-can-still-arrive-on-time",
+    "title": "Last-minute gift ideas: Unique picks that can arrive on time",
+    "body": "From gourmet treats to clever finds, these quick-delivery gifts can still make it on time before the holidays. Atmosphere by The Weather Channel curates products and services for all seasons. If you buy something from one of our links, we",
+    "source": {
+     "uri": "weather.com",
+     "dataType": "news",
+     "title": "The Weather Channel",
+     "location": {
+      "type": "place",
+      "label": {
+       "eng": "Atlanta, Georgia"
+      },
+      "country": {
+       "type": "country",
+       "label": {
+        "eng": "United States"
+       }
+      }
+     },
+     "ranking": {
+      "importanceRank": 270,
+      "alexaGlobalRank": 57,
+      "alexaCountryRank": 34
+     }
+    },
+    "eventUri": null,
+    "sentiment": 0.584313725490196,
+    "wgt": 270,
+    "relevance": 1
+   }
+  ],
+  "currTime": "2026-12-09T23:30:00Z"
+ }
+}
