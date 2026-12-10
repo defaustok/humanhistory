@@ -17,7 +17,8 @@ import { feedReducer, initialFeedState } from "@/lib/feed/reducer";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
 import { AddInterestDialog } from "./AddInterestDialog";
-import { StoryCard, type StoryCardHandlers } from "./StoryCard";
+import { BriefingPanel } from "./BriefingPanel";
+import { StoryCard, type StoryCardHandlers, storyAnchor } from "./StoryCard";
 import { TuneBox } from "./TuneBox";
 
 const PAGE_SIZE = 20;
@@ -25,6 +26,8 @@ const COUNTS_EVERY_MS = 45_000;
 const REFRESH_WATCH_MS = 4_000;
 const REFRESH_WATCH_LIMIT_MS = 180_000;
 const EVENTS_EVERY_MS = 10_000;
+/** How long a card a briefing link pointed at stays ringed. */
+const FLASH_MS = 1_800;
 /** An empty list polls from the epoch, so anything that appears in it counts as new. */
 const EPOCH = new Date(0).toISOString();
 
@@ -469,6 +472,26 @@ function Feed({ me, topics, initialUnread }: Props) {
     window.scrollTo({ top: 0 });
   }, []);
 
+  // A briefing's story link: scroll to the card, ring it briefly and move focus to its headline.
+  const [flash, setFlash] = useState<number | null>(null);
+  const flashTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
+  const showStory = useCallback(
+    (id: number) => {
+      const card = document.getElementById(storyAnchor(id));
+      if (!card) return;
+      card.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      card.querySelector<HTMLElement>(".card-headline button")?.focus({ preventScroll: true });
+      // Off, then on: a second click on the same story replays the ring.
+      setFlash(null);
+      requestAnimationFrame(() => setFlash(id));
+      window.clearTimeout(flashTimer.current);
+      flashTimer.current = window.setTimeout(() => setFlash(null), FLASH_MS);
+    },
+    [reduced],
+  );
+  const cardIds = useMemo(() => new Set(state.items.map((i) => i.id)), [state.items]);
+
   const topicOf = useMemo(() => {
     const map = new Map<number, string | null>();
     for (const interest of interests) map.set(interest.id, interest.topic_key);
@@ -559,6 +582,8 @@ function Feed({ me, topics, initialUnread }: Props) {
 
         {filter === "all" && state.status === "ready" && !curatingEmpty ? <TuneBox /> : null}
 
+        {current ? <BriefingPanel key={current.id} interest={current} now={now} cardIds={cardIds} onStory={showStory} /> : null}
+
         <div className="pill-slot">
           {state.newCount > 0 ? (
             <button type="button" className="new-pill" onClick={showNew}>
@@ -634,6 +659,7 @@ function Feed({ me, topics, initialUnread }: Props) {
                     now={now}
                     handlers={handlers}
                     isNew={state.justAdded.includes(item.id)}
+                    flash={flash === item.id}
                     articleRef={observeCard}
                   />
                 </li>
