@@ -36,3 +36,24 @@ export function isInvited(email: string, allowList: AllowList, production: boole
 
 /** Auth endpoints that start or finish a sign-in for an address given in the body. */
 export const GATED_AUTH_PATHS: ReadonlySet<string> = new Set(["/email-otp/send-verification-otp", "/sign-in/email-otp"]);
+
+/** Error codes the sign-in page understands (components/auth/SignInForm.tsx). */
+export const AUTH_ERRORS = {
+  notInvited: { code: "NOT_INVITED", message: "This email isn't invited yet." },
+  disabled: { code: "ACCOUNT_DISABLED", message: "This account is disabled." },
+} as const;
+
+export type SignInRefusal = (typeof AUTH_ERRORS)[keyof typeof AUTH_ERRORS];
+
+/**
+ * null when the address may sign in, else why not: not on the allowlist, or a user whose
+ * `is_active` is false. `isActive` answers null for an address with no user yet (a sign-up).
+ */
+export async function signInRefusal(
+  email: string,
+  deps: { allowList: string | undefined; production: boolean; isActive: (email: string) => Promise<boolean | null> },
+): Promise<SignInRefusal | null> {
+  if (!isInvited(email, parseAllowList(deps.allowList), deps.production)) return AUTH_ERRORS.notInvited;
+  if ((await deps.isActive(email)) === false) return AUTH_ERRORS.disabled;
+  return null;
+}
