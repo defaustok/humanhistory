@@ -52,7 +52,8 @@ func (p *pickAll) JSON(_ context.Context, call llm.Call, out any) error {
 			var id int64
 			_, _ = fmt.Sscanf(line, `<story id="%d"`, &id)
 			picks = append(picks, map[string]any{"story_id": id, "interest_id": 0, "headline": fmt.Sprintf("Заголовок %d", id),
-				"body": "Текст.", "focus": "Важно для вас.", "priority": "normal"})
+				"bottom_line": "Итог.", "for_you": "Важно для вас.", "what_changed": "Новое.", "priority": "top",
+				"next": []Next{{Text: "Последствие", Horizon: "weeks", Likelihood: "likely"}}})
 		}
 	}
 	b, _ := json.Marshal(map[string]any{"picks": picks})
@@ -84,11 +85,20 @@ func TestCurateWritesCardsAndUpdateCards(t *testing.T) {
 	}
 	var interestID *int64
 	var version int
-	if err := st.Pool.QueryRow(ctx, `SELECT interest_id, version FROM feed_items WHERE story_id = $1`, s1).Scan(&interestID, &version); err != nil {
+	var body, focus, bottom, forYou, changed string
+	var next []Next
+	if err := st.Pool.QueryRow(ctx, `SELECT interest_id, version, body, focus, bottom_line, for_you, next, what_changed
+		FROM feed_items WHERE story_id = $1`, s1).Scan(&interestID, &version, &body, &focus, &bottom, &forYou, &next, &changed); err != nil {
 		t.Fatal(err)
 	}
 	if interestID == nil || *interestID != in.ID || version != 1 {
 		t.Fatalf("interest fallback to the scored match: %v v%d", interestID, version)
+	}
+	if bottom != "Итог." || forYou != "Важно для вас." || body != bottom || focus != forYou || len(next) != 1 || changed != "" {
+		t.Fatalf("card text: %q %q %q %q %+v %q", bottom, forYou, body, focus, next, changed)
+	}
+	if len(res.Explain) != 2 || !res.Explain[0].Top {
+		t.Fatalf("unexplained picks must be explained: %+v", res.Explain)
 	}
 
 	// Nothing new: no AI call.
@@ -117,6 +127,39 @@ func TestCurateWritesCardsAndUpdateCards(t *testing.T) {
 	}
 	if err := st.Pool.QueryRow(ctx, `SELECT max(version) FROM feed_items WHERE story_id = $1`, s2).Scan(&version); err != nil || version != 2 {
 		t.Fatalf("update version %d %v", version, err)
+	}
+
+	// Explainers: a first version brings no update; a newer one with what_changed does.
+	addExplainer := func(v int, whatChanged string) {
+		e, _ := json.Marshal(Explainer{WhatHappened: "Launch.", WhyItMatters: "Cheaper orbit.", WhatChanged: whatChanged,
+			Consequences: []Consequence{{Text: "More launches", Horizon: "months", Likelihood: "likely", Who: "satellite firms"}}})
+		if _, err := st.Pool.Exec(ctx, `INSERT INTO story_explainers (story_id, version, model, content, article_count, article_ids)
+			VALUES ($1, $2, 'claude-opus-5-5', $3, 2, '{}')`, s1, v, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addExplainer(1, "")
+	if ok, _ := HasNewCandidates(ctx, st.Pool, userID, nil, time.Now()); ok {
+		t.Fatal("a first explainer is not an update")
+	}
+	addExplainer(2, "A launch date was set.")
+	if ok, _ := HasNewCandidates(ctx, st.Pool, userID, nil, time.Now()); !ok {
+		t.Fatal("a newer explainer with what_changed is an update")
+	}
+	res, err = c.Curate(ctx, userID)
+	if err != nil || res.Written != 1 || len(res.Explain) != 0 {
+		t.Fatalf("explainer update curate %+v %v", res, err)
+	}
+	if !strings.Contains(fake.last.User, "what_changed: A launch date was set.") || strings.Contains(fake.last.User, "summary: Rocket") {
+		t.Fatalf("the update is written from the explainer:\n%s", fake.last.User)
+	}
+	var basis int
+	if err := st.Pool.QueryRow(ctx, `SELECT version, basis_explainer_version, what_changed FROM feed_items WHERE story_id = $1
+		ORDER BY version DESC LIMIT 1`, s1).Scan(&version, &basis, &changed); err != nil || version != 2 || basis != 2 || changed != "Новое." {
+		t.Fatalf("explainer update card v%d basis %d %q %v", version, basis, changed, err)
+	}
+	if ok, _ := HasNewCandidates(ctx, st.Pool, userID, nil, time.Now()); ok {
+		t.Fatal("the update was delivered")
 	}
 
 	// Daily budget: once today's spend reaches the cap, curation refuses.

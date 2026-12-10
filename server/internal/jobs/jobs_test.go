@@ -115,7 +115,7 @@ func (fakeLLM) JSON(_ context.Context, call llm.Call, out any) error {
 	for _, line := range strings.Split(call.User, "\n") {
 		var id int64
 		if n, _ := fmt.Sscanf(line, `<story id="%d"`, &id); n == 1 {
-			picks = append(picks, map[string]any{"story_id": id, "interest_id": 0, "headline": "H", "body": "B.", "focus": "F.", "priority": "normal"})
+			picks = append(picks, map[string]any{"story_id": id, "interest_id": 0, "headline": "H", "bottom_line": "B.", "for_you": "F.", "priority": "normal"})
 		}
 	}
 	b, _ := json.Marshal(map[string]any{"picks": picks})

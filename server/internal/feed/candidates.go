@@ -44,11 +44,19 @@ type Story struct {
 	LastSeen             time.Time
 	AnalyzedAt           time.Time
 	AnalyzedArticleCount int
-	PrevVersion          int // highest version already in the user's feed; 0 = never shown
+	PrevVersion          int        // highest version already in the user's feed; 0 = never shown
+	Explainer            *Explainer // the latest explainer, nil when the story has none
+	ExplainerVersion     int
+	BasisExplainer       int // the explainer version the user's latest card was written from
 }
 
 // IsUpdate reports whether the story would be an update card.
 func (s Story) IsUpdate() bool { return s.PrevVersion > 0 }
+
+// ExplainerChanged reports whether the update comes from a newer explainer (it then has a what_changed).
+func (s Story) ExplainerChanged() bool {
+	return s.IsUpdate() && s.Explainer != nil && s.ExplainerVersion > s.BasisExplainer && s.Explainer.WhatChanged != ""
+}
 
 // Reader is what scoring knows about a user.
 type Reader struct {
@@ -211,9 +219,25 @@ func Rank(stories []Story, r Reader, now time.Time, limit int) []Candidate {
 	return out
 }
 
+// updateRule is the SQL condition for a story already in the feed (latest card l, latest explainer e) to come back
+// as an update card: a newer explainer that says what changed; or, for stories never explained, a re-analysis after
+// the story at least doubled with new facts. Hidden and disliked stories never come back.
+const updateRule = `NOT l.hidden AND l.reaction IS DISTINCT FROM 'dislike' AND (
+	  (e.version > l.basis_explainer_version AND coalesce(e.content->>'what_changed', '') <> '')
+	  OR (e.version IS NULL AND s.analyzed_at > coalesce(l.basis_analyzed_at, 'epoch'::timestamptz)
+	      AND s.analyzed_article_count >= 2 * greatest(l.basis_article_count, 1)
+	      AND jsonb_array_length(coalesce(s.analysis->'new_facts', '[]'::jsonb)) > 0))`
+
+// latestCard and latestExplainer are the joins updateRule reads.
+const (
+	latestCard = `LEFT JOIN LATERAL (SELECT version, basis_article_count, basis_analyzed_at, basis_explainer_version, hidden, reaction
+	  FROM feed_items f WHERE f.user_id = $1 AND f.story_id = s.id ORDER BY version DESC LIMIT 1) l ON true`
+	latestExplainer = `LEFT JOIN LATERAL (SELECT version, content, created_at FROM story_explainers x WHERE x.story_id = s.id
+	  ORDER BY version DESC LIMIT 1) e ON true`
+)
+
 // LoadStories returns analyzed stories from the candidate window that the user hasn't seen, plus stories already in
-// the feed that grew ≥ 2× with new facts since their latest card (update candidates). Hidden and disliked stories
-// never come back.
+// the feed that qualify for an update card (updateRule).
 func LoadStories(ctx context.Context, q Querier, userID string, interests []profile.Interest, now time.Time) ([]Story, error) {
 	var topicKeys, terms []string
 	for _, in := range interests {
@@ -227,20 +251,14 @@ func LoadStories(ctx context.Context, q Querier, userID string, interests []prof
 		}
 	}
 	rows, err := q.Query(ctx, `
-		WITH latest AS (
-		  SELECT DISTINCT ON (story_id) story_id, version, basis_article_count, basis_analyzed_at, hidden, reaction
-		  FROM feed_items WHERE user_id = $1 ORDER BY story_id, version DESC)
 		SELECT s.id, s.analysis, s.topics, s.entities, s.countries, s.langs, s.significance, s.last_seen, s.analyzed_at,
-		  s.analyzed_article_count, coalesce(l.version, 0),
+		  s.analyzed_article_count, coalesce(l.version, 0), coalesce(l.basis_explainer_version, 0),
+		  coalesce(e.version, 0), e.content,
 		  ARRAY(SELECT a.source_uri FROM articles a WHERE a.story_id = s.id
 		        GROUP BY a.source_uri ORDER BY min(coalesce(a.source_rank, 100000000)) LIMIT 4)
-		FROM stories s LEFT JOIN latest l ON l.story_id = s.id
+		FROM stories s `+latestCard+` `+latestExplainer+`
 		WHERE s.analysis IS NOT NULL AND s.analyzed_at IS NOT NULL AND s.last_seen > $2
-		  AND (l.story_id IS NULL OR (
-		    NOT l.hidden AND l.reaction IS DISTINCT FROM 'dislike'
-		    AND s.analyzed_at > coalesce(l.basis_analyzed_at, 'epoch'::timestamptz)
-		    AND s.analyzed_article_count >= 2 * greatest(l.basis_article_count, 1)
-		    AND jsonb_array_length(coalesce(s.analysis->'new_facts', '[]'::jsonb)) > 0))
+		  AND (l.version IS NULL OR (`+updateRule+`))
 		ORDER BY (s.topics && $3::text[] OR s.entities && $4::text[]) DESC, s.significance DESC, s.last_seen DESC
 		LIMIT $5`, userID, now.Add(-CandidateWindow), topicKeys, terms, prefilterLimit)
 	if err != nil {
@@ -250,29 +268,33 @@ func LoadStories(ctx context.Context, q Querier, userID string, interests []prof
 	var out []Story
 	for rows.Next() {
 		var s Story
-		var raw []byte
+		var raw, expl []byte
 		if err := rows.Scan(&s.ID, &raw, &s.Topics, &s.Entities, &s.Countries, &s.Langs, &s.Significance, &s.LastSeen,
-			&s.AnalyzedAt, &s.AnalyzedArticleCount, &s.PrevVersion, &s.Sources); err != nil {
+			&s.AnalyzedAt, &s.AnalyzedArticleCount, &s.PrevVersion, &s.BasisExplainer, &s.ExplainerVersion, &expl, &s.Sources); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(raw, &s.Analysis); err != nil || s.Analysis.Title == "" {
 			continue
+		}
+		if expl != nil {
+			var e Explainer
+			if json.Unmarshal(expl, &e) == nil {
+				s.Explainer = &e
+			}
 		}
 		out = append(out, s)
 	}
 	return out, rows.Err()
 }
 
-// HasNewCandidates reports whether stories were analyzed since t (nil = ever) that the user hasn't got yet.
+// HasNewCandidates reports whether stories were analyzed or explained since t (nil = ever) that the user hasn't got yet.
 func HasNewCandidates(ctx context.Context, q Querier, userID string, since *time.Time, now time.Time) (bool, error) {
 	var ok bool
 	err := q.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM stories s
-		  WHERE s.analysis IS NOT NULL AND s.last_seen > $2 AND ($3::timestamptz IS NULL OR s.analyzed_at > $3)
-		    AND NOT EXISTS (SELECT 1 FROM feed_items f WHERE f.user_id = $1 AND f.story_id = s.id
-		      AND (f.hidden OR f.reaction = 'dislike' OR f.basis_analyzed_at >= s.analyzed_at
-		           OR s.analyzed_article_count < 2 * greatest(f.basis_article_count, 1)
-		           OR jsonb_array_length(coalesce(s.analysis->'new_facts', '[]'::jsonb)) = 0)))`,
+		SELECT EXISTS (SELECT 1 FROM stories s `+latestCard+` `+latestExplainer+`
+		  WHERE s.analysis IS NOT NULL AND s.last_seen > $2
+		    AND ($3::timestamptz IS NULL OR s.analyzed_at > $3 OR e.created_at > $3)
+		    AND (l.version IS NULL OR (`+updateRule+`)))`,
 		userID, now.Add(-CandidateWindow), since).Scan(&ok)
 	if err != nil {
 		return false, fmt.Errorf("new candidates: %w", err)

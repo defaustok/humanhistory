@@ -3,6 +3,7 @@ package feed
 import (
 	"encoding/json"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -169,26 +170,63 @@ func TestValidatePicks(t *testing.T) {
 	interests := []profile.Interest{{ID: 7}, {ID: 8}}
 	var raw rawPicks
 	_ = json.Unmarshal([]byte(`{"picks":[
-		{"story_id":1,"interest_id":0,"headline":" H1 ","body":"B1","focus":"F1","priority":"top"},
-		{"story_id":99,"interest_id":7,"headline":"x","body":"y","focus":"","priority":"top"},
-		{"story_id":1,"interest_id":7,"headline":"dup","body":"dup","focus":"","priority":"normal"},
-		{"story_id":2,"interest_id":42,"headline":"H2","body":"B2","focus":"F2","priority":"top"},
-		{"story_id":3,"interest_id":8,"headline":"H3","body":"B3","focus":"","priority":"top"},
-		{"story_id":4,"interest_id":8,"headline":"H4","body":"B4","focus":"","priority":"top"},
-		{"story_id":5,"interest_id":8,"headline":"","body":"B5","focus":"","priority":"normal"}
+		{"story_id":1,"interest_id":0,"headline":" H1 ","bottom_line":" B1 ","for_you":"F1","priority":"top","what_changed":"not an update",
+		 "next":[{"text":"Rates fall","horizon":"months","likelihood":"likely"},{"text":"x","horizon":"soon","likelihood":"likely"},
+		         {"text":"Talks","horizon":"weeks","likelihood":"possible"},{"text":"Third","horizon":"years","likelihood":"unlikely"}]},
+		{"story_id":99,"interest_id":7,"headline":"x","bottom_line":"y","for_you":"","priority":"top"},
+		{"story_id":1,"interest_id":7,"headline":"dup","bottom_line":"dup","for_you":"","priority":"normal"},
+		{"story_id":2,"interest_id":42,"headline":"H2","bottom_line":"B2","for_you":"F2","priority":"top","what_changed":" A vote is set. "},
+		{"story_id":3,"interest_id":8,"headline":"H3","bottom_line":"B3","for_you":"","priority":"top"},
+		{"story_id":4,"interest_id":8,"headline":"H4","bottom_line":"B4","for_you":"","priority":"top"},
+		{"story_id":5,"interest_id":8,"headline":"","bottom_line":"B5","for_you":"","priority":"normal"}
 	]}`), &raw)
 	got := ValidatePicks(raw.Picks, cands, interests)
 	if len(got) != 4 {
 		t.Fatalf("picks %d: %+v", len(got), got)
 	}
-	if got[0].Headline != "H1" || got[0].InterestID != 7 || got[0].Version != 1 || got[0].Priority != "top" {
+	if got[0].Headline != "H1" || got[0].BottomLine != "B1" || got[0].InterestID != 7 || got[0].Version != 1 || got[0].Priority != "top" {
 		t.Fatalf("first %+v", got[0])
 	}
-	if got[1].InterestID != 0 || got[1].Version != 2 {
+	if len(got[0].Next) != 2 || got[0].Next[1].Text != "Talks" || got[0].WhatChanged != "" {
+		t.Fatalf("next keeps 2 valid items, what_changed only on updates: %+v", got[0])
+	}
+	if got[1].InterestID != 0 || got[1].Version != 2 || got[1].WhatChanged != "A vote is set." || got[1].Next == nil {
 		t.Fatalf("unknown interest dropped, update version: %+v", got[1])
 	}
 	if got[3].Priority != "normal" {
 		t.Fatal("at most 3 top picks")
+	}
+}
+
+func TestExplainRequests(t *testing.T) {
+	picks := []Pick{
+		{StoryID: 1, Priority: "top"},
+		{StoryID: 2, Priority: "normal", Basis: Story{Explainer: &Explainer{WhatHappened: "x"}}},
+		{StoryID: 3, Priority: "normal"},
+	}
+	got := ExplainRequests(picks)
+	want := []ExplainRequest{{StoryID: 1, Top: true}, {StoryID: 3}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestExplainerChanged(t *testing.T) {
+	e := &Explainer{WhatChanged: "A vote is set."}
+	cases := []struct {
+		name string
+		s    Story
+		want bool
+	}{
+		{"newer explainer with what_changed", Story{PrevVersion: 1, Explainer: e, ExplainerVersion: 2, BasisExplainer: 1}, true},
+		{"card written from it", Story{PrevVersion: 1, Explainer: e, ExplainerVersion: 2, BasisExplainer: 2}, false},
+		{"first explainer", Story{PrevVersion: 1, Explainer: &Explainer{}, ExplainerVersion: 1}, false},
+		{"not in the feed", Story{Explainer: e, ExplainerVersion: 2}, false},
+	}
+	for _, c := range cases {
+		if got := c.s.ExplainerChanged(); got != c.want {
+			t.Errorf("%s: got %v", c.name, got)
+		}
 	}
 }
 
@@ -202,13 +240,24 @@ func TestCurateInputAndPrompt(t *testing.T) {
 	upd.PrevVersion = 1
 	upd.Analysis.NewFacts = []string{"Second round set for Friday"}
 	upd.Analysis.Facts = []string{"Talks began Monday"}
-	in := CurateInput(r, []Candidate{upd}, now)
+	upd.Analysis.Next = []Next{{Text: "A deal is signed", Horizon: "weeks", Likelihood: "possible"}}
+	explained := Candidate{Story: story(6, "Rates cut", []string{"markets"}, nil, 80, time.Hour)}
+	explained.PrevVersion, explained.BasisExplainer, explained.ExplainerVersion = 1, 1, 2
+	explained.Explainer = &Explainer{WhatHappened: "The bank cut rates.", WhyItMatters: "Loans get cheaper.",
+		Consequences: []Consequence{{Text: "Mortgages fall", Horizon: "months", Likelihood: "likely", Who: "borrowers"}},
+		WhatChanged:  "A second cut followed."}
+	in := CurateInput(r, []Candidate{upd, explained}, now)
 	for _, want := range []string{"language: Russian (ru)", "home country: Ukraine (UA)", "style: context", "id 2: \"Формула 1\"",
 		"means: Formula 1", "You follow AI startups.", `<story id="5" age="3h"`, `update="true"`, "new_fact: Second round set for Friday",
-		`matches_interest="1"`} {
+		`matches_interest="1"`, "next (possible, weeks): A deal is signed",
+		"what_happened: The bank cut rates.", "consequence (likely, months; affects borrowers): Mortgages fall",
+		"what_changed: A second cut followed."} {
 		if !strings.Contains(in, want) {
 			t.Fatalf("input missing %q:\n%s", want, in)
 		}
+	}
+	if _, after, _ := strings.Cut(in, `<story id="6"`); strings.Contains(after, "summary: ") {
+		t.Fatalf("an explained story shows no triage:\n%s", in)
 	}
 	if !strings.Contains(CurateSystemPrompt(), "- story: ") {
 		t.Fatal("style presets missing")
