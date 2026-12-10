@@ -132,6 +132,13 @@ func (r *Repo) SetRefreshed(ctx context.Context, userID string, t time.Time) err
 	return err
 }
 
+// ResetRefreshed forgets the last refresh time, so the next open or refresh considers every candidate
+// (used after interest or profile changes).
+func (r *Repo) ResetRefreshed(ctx context.Context, userID string) error {
+	_, err := r.Pool.Exec(ctx, `UPDATE profiles SET refreshed_at = NULL WHERE user_id = $1`, userID)
+	return err
+}
+
 // SetMemo stores a memo. A user's own edit is also logged as a memo_edit event so distillation keeps it.
 func (r *Repo) SetMemo(ctx context.Context, userID, memo string, byUser bool) error {
 	tx, err := r.Pool.Begin(ctx)
