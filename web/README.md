@@ -34,7 +34,7 @@ the memo, interests and account deletion. It follows the real API's rules: edits
 | `BETTER_AUTH_URL` | prod | Public origin (`https://glyphier.com`). On https, cookies get the `__Secure-` prefix. |
 | `NEXT_PUBLIC_SITE_URL` | prod | Canonical origin for metadata, sitemap and the trusted-origin list. |
 | `INTERNAL_API_URL` | prod | Go API base (e.g. `http://api.railway.internal:8080`). Empty → fixture mode. |
-| `ALLOWED_EMAILS` | prod | Invite list: comma-separated addresses, or `@domain` for a domain. Empty → everyone in dev, **no one** in production. |
+| `ALLOWED_EMAILS` | prod | Invite list: comma-separated addresses, `@domain` for a domain, or `*` for open sign-up (the landing then drops its invite wording). Empty → everyone in dev, **no one** in production. |
 | `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS` | prod | Sign-in code delivery; production cannot send codes without them. `EMAIL_FROM_NAME` is optional. |
 | `NEXT_PUBLIC_UMAMI_SCRIPT_URL`, `NEXT_PUBLIC_UMAMI_WEBSITE_ID` | optional | Umami; loaded only when both are set. |
 | `E2E_DEV_MAILBOX` | tests only | `1` opens `GET /api/dev/last-code` (404 everywhere else, never in production). |

@@ -7,6 +7,7 @@ import { InterestIcon } from "@/components/InterestIcon";
 import { AppPreview } from "@/components/landing/AppPreview";
 import { BRAND } from "@/lib/brand";
 import { translator } from "@/lib/i18n";
+import { isSignupOpen } from "@/lib/invite";
 import { buildPreview } from "@/lib/landing-preview";
 import { getLocale, getRequestTime, getViewer, isOnboarded } from "@/lib/server-session";
 
@@ -26,6 +27,8 @@ export default async function Home() {
   const now = getRequestTime();
   const preview = buildPreview(locale, now);
   const year = new Date(now).getFullYear();
+  // ALLOWED_EMAILS=* opens sign-up: the page stops talking about invites.
+  const open = isSignupOpen(process.env.ALLOWED_EMAILS);
 
   return (
     <div className="lp">
@@ -48,7 +51,7 @@ export default async function Home() {
         <section className="lp-section lp-hero" aria-labelledby="hero-title">
           <span className="lp-pill">
             <span className="dot dot-green" aria-hidden="true" />
-            {t("landing.pill")}
+            {t(open ? "landing.pill.open" : "landing.pill")}
           </span>
           <h1 className="display" id="hero-title">
             {t("landing.title1")} <span className="tone-2">{t("landing.title2")}</span>
@@ -56,7 +59,7 @@ export default async function Home() {
           <p className="lede">{t("landing.lede")}</p>
           <div className="lp-cta-row">
             <Link href="/signin" className="btn btn-primary">
-              {t("landing.cta")}
+              {t(open ? "landing.cta.open" : "landing.cta")}
             </Link>
             <a href="#learn" className="btn btn-secondary">
               {t("landing.secondary")}
@@ -192,10 +195,10 @@ export default async function Home() {
           <h2 className="display display-sm" id="final-title">
             {t("landing.final.title1")} <span className="tone-2">{t("landing.final.title2")}</span>
           </h2>
-          <p className="lede lp-final-lede">{t("landing.final.lede")}</p>
+          <p className="lede lp-final-lede">{t(open ? "landing.final.lede.open" : "landing.final.lede")}</p>
           <div className="lp-cta-row">
             <Link href="/signin" className="btn btn-primary">
-              {t("landing.cta")}
+              {t(open ? "landing.cta.open" : "landing.cta")}
               <ArrowRight size={14} weight="bold" aria-hidden="true" />
             </Link>
           </div>

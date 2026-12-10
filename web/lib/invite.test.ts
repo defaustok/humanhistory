@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { AUTH_ERRORS, isInvited, parseAllowList, signInRefusal } from "./invite";
+import { AUTH_ERRORS, isInvited, isSignupOpen, parseAllowList, signInRefusal } from "./invite";
 import { isProductionRuntime, runtimeNodeEnv } from "./runtime-env";
 
 describe("invite gate", () => {
@@ -42,5 +42,21 @@ describe("invite gate", () => {
     expect(runtimeNodeEnv({})).toBe("production");
     expect(isProductionRuntime({ NODE_ENV: "test" })).toBe(false);
     expect(isProductionRuntime({ NODE_ENV: "production" })).toBe(true);
+  });
+});
+
+describe("open sign-up", () => {
+  it("'*' admits every address, even in production", () => {
+    const open = parseAllowList("*");
+    expect(open.open).toBe(true);
+    expect(isInvited("anyone@example.org", open, true)).toBe(true);
+    expect(isSignupOpen("*")).toBe(true);
+    expect(isSignupOpen(" owner@glyphier.test , * ")).toBe(true);
+  });
+
+  it("stays closed without '*'", () => {
+    expect(isSignupOpen("")).toBe(false);
+    expect(isSignupOpen("@glyphier.test")).toBe(false);
+    expect(isInvited("anyone@example.org", parseAllowList(""), true)).toBe(false);
   });
 });
