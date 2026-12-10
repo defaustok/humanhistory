@@ -80,7 +80,7 @@ var Topics = []Topic{
 var Styles = []Style{
 	{
 		Key: "brief", Label: Text{"Brief", "Коротко"},
-		Description:  Text{"Facts first, 2–3 sentences", "Сначала факты, 2–3 предложения"},
+		Description:  Text{"Facts first, the tightest wording", "Сначала факты, без лишних слов"},
 		Instructions: "The tightest wording: one-sentence bottom line that leads with the single most important fact. Numbers and names over adjectives; cut every word that carries no information.",
 	},
 	{

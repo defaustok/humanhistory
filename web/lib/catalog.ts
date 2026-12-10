@@ -35,7 +35,7 @@ export const STYLES: Style[] = [
   {
     key: "brief",
     label: { en: "Brief", ru: "Коротко" },
-    description: { en: "Facts first, two or three sentences.", ru: "Сначала факты, две-три фразы." },
+    description: { en: "Facts first, the tightest wording.", ru: "Сначала факты, без лишних слов." },
   },
   {
     key: "context",
