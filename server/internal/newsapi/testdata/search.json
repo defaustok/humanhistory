@@ -1,0 +1,192 @@
+{
+ "articles": {
+  "results": [
+   {
+    "uri": "9578384011",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "08:49:45",
+    "dateTime": "2026-12-09T08:49:45Z",
+    "dateTimePub": "2026-12-09T08:33:09Z",
+    "dataType": "news",
+    "sim": 0.8078431487083435,
+    "url": "https://www.thejakartapost.com/indonesia/2026/12/09/military-sends-aid-to-riot-hit-papua-as-5100-evacuated",
+    "title": "Military sends aid to riot-hit Papua as 5,100 evacuated - Archipelago - The Jakarta Post",
+    "body": "he Indonesian Military (TNI) distributed food and medicine on Wednesday to the restive easternmost Papua region after evacuating more than 5,100 people from a town hit by deadly riots sparked by an attack on Papuans elsewhere in the country. Violence",
+    "source": {
+     "uri": "thejakartapost.com",
+     "dataType": "news",
+     "title": "The Jakarta Post",
+     "location": {
+      "type": "place",
+      "label": {
+       "eng": "Jakarta"
+      },
+      "country": {
+       "type": "country",
+       "label": {
+        "eng": "Indonesia"
+       }
+      }
+     },
+     "ranking": {
+      "importanceRank": 94626,
+      "alexaGlobalRank": 95484,
+      "alexaCountryRank": 6471
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.4431372549019608,
+    "wgt": 18,
+    "relevance": 18
+   },
+   {
+    "uri": "9578218326",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "06:42:49",
+    "dateTime": "2026-12-09T06:42:49Z",
+    "dateTimePub": "2026-12-09T06:37:00Z",
+    "dataType": "news",
+    "sim": 0.7921568751335144,
+    "url": "https://home.nzcity.co.nz/news/article.aspx?id=459590",
+    "title": "Thousands evacuated from riot-hit Papua city as Indonesia makes 'hoax' arrests",
+    "body": "Indonesian police have arrested eight people suspected of spreading false news that triggered riots claiming the lives of 60 people in the restive Papua region last week. Indonesian police have arrested eight people suspected of spreading false news that triggered",
+    "source": {
+     "uri": "home.nzcity.co.nz",
+     "dataType": "news",
+     "title": "NZCity",
+     "location": {
+      "type": "country",
+      "label": {
+       "eng": "New Zealand"
+      }
+     },
+     "ranking": {
+      "importanceRank": 510791,
+      "alexaGlobalRank": 356704,
+      "alexaCountryRank": 1810
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.4352941176470588,
+    "wgt": 17,
+    "relevance": 17
+   },
+   {
+    "uri": "9578179617",
+    "lang": "eng",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "06:09:19",
+    "dateTime": "2026-12-09T06:09:19Z",
+    "dateTimePub": "2026-12-09T00:00:00Z",
+    "dataType": "news",
+    "sim": 0.5647059082984924,
+    "url": "https://foreignpolicy.com/2026/12/09/west-papua-indonesia-riots-students-independence/",
+    "title": "Anger Against Indonesia Erupts in Papua",
+    "body": "Jakarta's top-down approach may have fueled the long-standing conflict. Welcome to Foreign Policy's Southeast Asia Brief. The highlights this week: Riots in Indonesia's West Papua region are sparked by a mob attack on students; Thailand's opposition kicks off a marathon",
+    "source": {
+     "uri": "foreignpolicy.com",
+     "dataType": "news",
+     "title": "Foreign Policy",
+     "location": {
+      "type": "country",
+      "label": {
+       "eng": "United States"
+      }
+     },
+     "ranking": {
+      "importanceRank": 54734,
+      "alexaGlobalRank": 37456,
+      "alexaCountryRank": 15342
+     }
+    },
+    "eventUri": "eng-12258726",
+    "sentiment": -0.4901960784313726,
+    "wgt": 17,
+    "relevance": 17
+   },
+   {
+    "uri": "9578404208",
+    "lang": "ind",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "09:04:33",
+    "dateTime": "2026-12-09T09:04:33Z",
+    "dateTimePub": "2026-12-09T09:03:22Z",
+    "dataType": "news",
+    "sim": 0.6352941393852234,
+    "url": "https://news.detik.com/berita/d-8790414/kapolri-pastikan-tni-polri-sinergi-amankan-ibadah-natal-di-papua",
+    "title": "Kapolri Pastikan TNI-Polri Sinergi Amankan Ibadah Natal di Papua",
+    "body": "Kapolri Jenderal Suyudi Ari Seto memastikan Polri bersama TNI dan pemerintah daerah bersinergi mengamankan perayaan Natal 2026 dan Tahun Baru 2027 di Tanah Papua. Pengamanan difokuskan di tempat-tempat ibadah hingga pusat keramaian agar masyarakat dapat beribadah dengan khusyuk. Hal itu",
+    "source": {
+     "uri": "news.detik.com",
+     "dataType": "news",
+     "title": "detik News",
+     "location": {
+      "type": "place",
+      "label": {
+       "eng": "Jakarta"
+      },
+      "country": {
+       "type": "country",
+       "label": {
+        "eng": "Indonesia"
+       }
+      }
+     },
+     "ranking": {
+      "importanceRank": 120000,
+      "alexaGlobalRank": 104,
+      "alexaCountryRank": 7
+     }
+    },
+    "eventUri": "ind-1253637",
+    "sentiment": null,
+    "wgt": 22,
+    "relevance": 22
+   },
+   {
+    "uri": "9578667670",
+    "lang": "ind",
+    "isDuplicate": false,
+    "date": "2026-12-09",
+    "time": "11:57:32",
+    "dateTime": "2026-12-09T11:57:32Z",
+    "dateTimePub": "2026-12-09T11:53:59Z",
+    "dataType": "news",
+    "sim": 0.7058823704719543,
+    "url": "https://wow.tribunnews.com/news/419446/gara-gara-jempol-papua-porak-poranda-pesan-kapolri-ke-gen-z-harus-cerdas-jangan-terprovokasi",
+    "title": "Gara-gara Jempol, Papua Porak Poranda! Pesan Kapolri ke Gen Z: Harus Cerdas, Jangan Terprovokasi",
+    "body": "TRIBUNWOW.COM - Kepala Kepolisian Negara Republik Indonesia (Kapolri), Jenderal Suyudi Ario Seto, mengingatkan generasi muda atau Gen Z di Papua agar bijak menggunakan media sosial dan tidak mudah terpancing informasi provokatif, sekaligus memaparkan situasi keamanan serta langkah penegakan hukum pascakericuhan",
+    "source": {
+     "uri": "wow.tribunnews.com",
+     "dataType": "news",
+     "title": "Tribun Wow",
+     "location": {
+      "type": "country",
+      "label": {
+       "eng": "Indonesia"
+      }
+     },
+     "ranking": {
+      "importanceRank": 80000,
+      "alexaGlobalRank": 46,
+      "alexaCountryRank": 3
+     }
+    },
+    "eventUri": "ind-1253637",
+    "sentiment": null,
+    "wgt": 21,
+    "relevance": 21
+   }
+  ],
+  "totalResults": 1873,
+  "page": 1,
+  "count": 5,
+  "pages": 19
+ }
+}

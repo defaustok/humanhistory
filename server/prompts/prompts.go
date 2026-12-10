@@ -1,19 +1,24 @@
-// Package prompts embeds the versioned prompt texts.
+// Package prompts embeds the system prompts of the AI stages.
 package prompts
 
 import _ "embed"
 
-// Charter is the writer's system prompt (the narrator's charter). Changing it requires bumping PROMPT_VERSION.
+// Analyze is the shared story-analysis prompt (Haiku); the topic catalog is appended at runtime.
 //
-//go:embed charter.md
-var Charter string
+//go:embed analyze.md
+var Analyze string
 
-// Brief is Haiku's system prompt for per-story research briefs.
+// Curate is the per-user curation prompt (Haiku).
 //
-//go:embed brief.md
-var Brief string
+//go:embed curate.md
+var Curate string
 
-// Research is the system prompt for the web research step (web_search + web_fetch) that runs before the writer.
+// Memo is the prompt that distills feedback into the user's memo.
 //
-//go:embed research.md
-var Research string
+//go:embed memo.md
+var Memo string
+
+// Interest resolves a custom interest label into search keywords and Wikipedia concepts.
+//
+//go:embed interest.md
+var Interest string

@@ -23,7 +23,7 @@ func (n *Notifier) Send(ctx context.Context, text string) {
 	if n.Token == "" || n.ChatID == "" {
 		return
 	}
-	form := url.Values{"chat_id": {n.ChatID}, "text": {"HumanHistory: " + text}, "disable_web_page_preview": {"true"}}
+	form := url.Values{"chat_id": {n.ChatID}, "text": {"Glyphier: " + text}, "disable_web_page_preview": {"true"}}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.telegram.org/bot"+n.Token+"/sendMessage", strings.NewReader(form.Encode()))

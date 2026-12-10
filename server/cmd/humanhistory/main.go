@@ -1,53 +1,50 @@
-// Command humanhistory runs the HumanHistory backend: api | worker | migrate | admin | eval.
+// Command humanhistory runs the Glyphier backend: api | worker | migrate | admin.
 package main
 
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/defaustok/humanhistory/server/internal/analyze"
 	"github.com/defaustok/humanhistory/server/internal/api"
 	"github.com/defaustok/humanhistory/server/internal/config"
-	"github.com/defaustok/humanhistory/server/internal/day"
-	"github.com/defaustok/humanhistory/server/internal/httpx"
+	"github.com/defaustok/humanhistory/server/internal/feed"
+	"github.com/defaustok/humanhistory/server/internal/ingest"
+	"github.com/defaustok/humanhistory/server/internal/jobs"
 	"github.com/defaustok/humanhistory/server/internal/llm"
+	"github.com/defaustok/humanhistory/server/internal/newsapi"
 	"github.com/defaustok/humanhistory/server/internal/notify"
-	"github.com/defaustok/humanhistory/server/internal/pipeline"
-	"github.com/defaustok/humanhistory/server/internal/publish"
-	"github.com/defaustok/humanhistory/server/internal/sources/gdelt"
-	"github.com/defaustok/humanhistory/server/internal/sources/hn"
-	"github.com/defaustok/humanhistory/server/internal/sources/publisher"
-	"github.com/defaustok/humanhistory/server/internal/sources/wiki"
+	"github.com/defaustok/humanhistory/server/internal/profile"
 	"github.com/defaustok/humanhistory/server/internal/store"
 )
 
 const usage = `usage: humanhistory <command>
 
 commands:
-  api                         serve the read-only JSON API
-  worker                      run the scheduler and pipeline (River)
+  api                         serve the private JSON API
+  worker                      run ingestion, analysis and curation (River)
   migrate                     apply database migrations
-  admin status                pipeline + budget overview
-  admin run --day D           run one day end-to-end and publish it
-  admin collect --day D       collect sources for one day (no AI)
-  admin rerun --day D --from S  reset a day to status S (pending|collected|briefed|ready)
-  admin revalidate --day D    refresh the web cache for a day and its neighbours
-  admin backfill pause|resume
-  eval --days D1,D2 [--model M] [--out DIR]   write draft essays (not published) for review
+  admin status                pipeline, token and budget overview
+  admin ingest-now            pull the minute stream once (needs NEWSAPI_AI_KEY; ignores INGEST_ENABLED)
+  admin analyze-now           analyze pending stories (needs ANTHROPIC_API_KEY)
+  admin curate --email X      refresh one user's feed now and print it
+  admin feed --email X        print a user's feed
+  admin usage                 Event Registry token balance and AI spend
+
+Without arguments the ROLE environment variable selects the command (api | worker).
 `
 
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	if len(os.Args) < 2 {
 		// Containers select their role via ROLE (api | worker) so no shell or start command is needed.
 		role := os.Getenv("ROLE")
@@ -57,6 +54,11 @@ func main() {
 		}
 		os.Args = append(os.Args, strings.Fields(role)...)
 	}
+	var logOut io.Writer = os.Stdout
+	if os.Args[1] == "admin" {
+		logOut = os.Stderr // keep admin output readable
+	}
+	log := slog.New(slog.NewJSONHandler(logOut, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var err error
@@ -66,11 +68,9 @@ func main() {
 	case "worker":
 		err = runWorker(ctx, log)
 	case "migrate":
-		err = withStore(ctx, func(cfg config.Config, st *store.Store) error { return st.Migrate(ctx) })
+		err = withStore(ctx, func(_ config.Config, st *store.Store) error { return st.Migrate(ctx) })
 	case "admin":
 		err = runAdmin(ctx, log, os.Args[2:])
-	case "eval":
-		err = runEval(ctx, log, os.Args[2:])
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
@@ -94,12 +94,51 @@ func withStore(ctx context.Context, fn func(config.Config, *store.Store) error) 
 	return fn(cfg, st)
 }
 
+// newDeps wires every component from the config. AI and Event Registry clients stay nil without keys.
+func newDeps(cfg config.Config, st *store.Store, log *slog.Logger) *jobs.Deps {
+	gov := &llm.Governor{Store: st, MonthlyCap: cfg.MonthlyBudgetUSD}
+	n := &notify.Notifier{Token: cfg.TelegramBotToken, ChatID: cfg.TelegramChatID, Log: log}
+	profiles := &profile.Repo{Pool: st.Pool}
+	budget := &feed.Budget{Store: st, DailyCapUSD: cfg.UserDailyAIUSD, Gov: gov}
+	var caller llm.JSONCaller
+	if cfg.AnthropicAPIKey != "" {
+		caller = llm.New(cfg.AnthropicAPIKey, st, log)
+	}
+	var news ingest.Source
+	if cfg.NewsAPIKey != "" {
+		news = newsapi.New(cfg.NewsAPIKey)
+	}
+	return &jobs.Deps{
+		Store: st, Log: log, Notify: n, Gov: gov, Profiles: profiles, Budget: budget,
+		Ingester: &ingest.Ingester{
+			Store: st, News: news, Profiles: profiles, Notify: n, Log: log,
+			MaxArticles: cfg.IngestMaxArticles, Interval: cfg.IngestInterval, TokenReserve: cfg.ERTokenReserve,
+		},
+		Analyzer:         &analyze.Analyzer{Pool: st.Pool, LLM: caller, Model: cfg.AnalyzeModel, Gov: gov, Log: log},
+		Curator:          &feed.Curator{Store: st, Profiles: profiles, LLM: caller, Model: cfg.CurateModel, Budget: budget, Log: log},
+		Distiller:        &feed.Distiller{Profiles: profiles, LLM: caller, Model: cfg.CurateModel, Budget: budget, Log: log},
+		Resolver:         &feed.Resolver{Profiles: profiles, LLM: caller, Model: cfg.CurateModel, Budget: budget, Log: log},
+		IngestActive:     cfg.IngestActive(),
+		IngestInterval:   cfg.IngestInterval,
+		TargetedInterval: cfg.IngestTargetedInterval,
+	}
+}
+
 func runAPI(ctx context.Context, log *slog.Logger) error {
 	return withStore(ctx, func(cfg config.Config, st *store.Store) error {
 		if err := st.Migrate(ctx); err != nil {
 			return err
 		}
-		srv := &http.Server{Handler: (&api.Server{Store: st, Log: log}).Router(), ReadHeaderTimeout: 10 * time.Second}
+		rc, err := jobs.NewInsertOnly(st.Pool, log)
+		if err != nil {
+			return err
+		}
+		profiles := &profile.Repo{Pool: st.Pool}
+		q := &jobs.Queue{
+			Client: rc, Pool: st.Pool, Profiles: profiles,
+			Budget: &feed.Budget{Store: st, DailyCapUSD: cfg.UserDailyAIUSD, Gov: &llm.Governor{Store: st, MonthlyCap: cfg.MonthlyBudgetUSD}},
+		}
+		srv := &http.Server{Handler: api.New(st, q, log).Router(), ReadHeaderTimeout: 10 * time.Second}
 		ln, err := net.Listen("tcp", ":"+cfg.Port) // dual-stack: Railway's private network is IPv6
 		if err != nil {
 			return err
@@ -118,24 +157,6 @@ func runAPI(ctx context.Context, log *slog.Logger) error {
 	})
 }
 
-func newProcessor(cfg config.Config, st *store.Store, log *slog.Logger) *pipeline.Processor {
-	h := httpx.New(cfg.UserAgent())
-	p := &pipeline.Processor{
-		Cfg: cfg, Store: st, Log: log,
-		Wiki:   &wiki.Client{HTTP: h},
-		GDELT:  &gdelt.Client{HTTP: h},
-		HN:     &hn.Client{HTTP: h},
-		Pub:    &publisher.Fetcher{HTTP: h, WaybackEnabled: cfg.WaybackEnabled},
-		Gov:    &llm.Governor{Store: st, MonthlyCap: cfg.MonthlyBudgetUSD, ReservePerDay: cfg.LiveReservePerDayUSD},
-		Reval:  &publish.Revalidator{URL: cfg.WebRevalidateURL, Secret: cfg.RevalidateSecret},
-		Notify: &notify.Notifier{Token: cfg.TelegramBotToken, ChatID: cfg.TelegramChatID, Log: log},
-	}
-	if cfg.AnthropicAPIKey != "" {
-		p.LLM = llm.New(cfg.AnthropicAPIKey, st, log)
-	}
-	return p
-}
-
 func runWorker(ctx context.Context, log *slog.Logger) error {
 	return withStore(ctx, func(cfg config.Config, st *store.Store) error {
 		if err := cfg.RequireAI(); err != nil {
@@ -144,146 +165,19 @@ func runWorker(ctx context.Context, log *slog.Logger) error {
 		if err := st.Migrate(ctx); err != nil {
 			return err
 		}
-		p := newProcessor(cfg, st, log)
-		rc, err := pipeline.NewRiver(p)
+		d := newDeps(cfg, st, log)
+		rc, err := jobs.NewWorkerClient(d)
 		if err != nil {
 			return err
 		}
 		if err := rc.Start(ctx); err != nil {
 			return err
 		}
-		log.Info("worker started", "backfill", cfg.BackfillEnabled, "writer", cfg.WriterModel, "live_hour_utc", cfg.LiveRunHourUTC)
+		log.Info("worker started", "ingest_active", d.IngestActive, "ingest_interval", cfg.IngestInterval.String(),
+			"analyze_model", cfg.AnalyzeModel, "curate_model", cfg.CurateModel)
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		return rc.Stop(sctx)
-	})
-}
-
-func runAdmin(ctx context.Context, log *slog.Logger, args []string) error {
-	if len(args) == 0 {
-		fmt.Fprint(os.Stderr, usage)
-		return nil
-	}
-	fs := flag.NewFlagSet("admin", flag.ExitOnError)
-	dayFlag := fs.String("day", "", "yyyy-mm-dd")
-	from := fs.String("from", "pending", "status to reset to")
-	_ = fs.Parse(args[1:])
-	return withStore(ctx, func(cfg config.Config, st *store.Store) error {
-		if err := st.Migrate(ctx); err != nil {
-			return err
-		}
-		p := newProcessor(cfg, st, log)
-		parseDay := func() (time.Time, error) {
-			if *dayFlag == "" {
-				return time.Time{}, errors.New("--day is required")
-			}
-			return day.Parse(*dayFlag)
-		}
-		switch args[0] {
-		case "status":
-			counts, err := st.CountByStatus(ctx)
-			if err != nil {
-				return err
-			}
-			b, err := p.Gov.Status(ctx, time.Now())
-			if err != nil {
-				return err
-			}
-			fmt.Printf("days by status: %v\n", counts)
-			fmt.Printf("budget: spent $%.2f of $%.0f this month · in-flight $%.2f · live reserve $%.2f · backfill available $%.2f\n",
-				b.Spent, b.Cap, b.InFlight, b.LiveReserve, b.BackfillAvailable)
-			fmt.Printf("backfill enabled: %v\n", p.BackfillEnabled(ctx))
-			return nil
-		case "run":
-			d, err := parseDay()
-			if err != nil {
-				return err
-			}
-			if err := cfg.RequireAI(); err != nil {
-				return err
-			}
-			return p.RunSync(ctx, d, "live", "published")
-		case "collect":
-			d, err := parseDay()
-			if err != nil {
-				return err
-			}
-			if err := st.UpsertDay(ctx, d, "backfill"); err != nil {
-				return err
-			}
-			return p.Collect(ctx, d)
-		case "revalidate":
-			d, err := parseDay()
-			if err != nil {
-				return err
-			}
-			p.Revalidate(ctx, d)
-			return nil
-		case "rerun":
-			d, err := parseDay()
-			if err != nil {
-				return err
-			}
-			return st.SetStatus(ctx, d, *from, "")
-		case "backfill":
-			if len(args) < 2 {
-				return errors.New("admin backfill pause|resume")
-			}
-			return st.SetSetting(ctx, "backfill_paused", fmt.Sprint(args[1] == "pause"))
-		}
-		return fmt.Errorf("unknown admin command %q", args[0])
-	})
-}
-
-func runEval(ctx context.Context, log *slog.Logger, args []string) error {
-	fs := flag.NewFlagSet("eval", flag.ExitOnError)
-	days := fs.String("days", "", "comma-separated yyyy-mm-dd")
-	model := fs.String("model", "", "writer model override")
-	out := fs.String("out", "eval/out", "output directory")
-	_ = fs.Parse(args)
-	return withStore(ctx, func(cfg config.Config, st *store.Store) error {
-		if err := cfg.RequireAI(); err != nil {
-			return err
-		}
-		if *model != "" {
-			cfg.WriterModel = *model
-		}
-		if err := st.Migrate(ctx); err != nil {
-			return err
-		}
-		p := newProcessor(cfg, st, log)
-		dir := filepath.Join(*out, cfg.WriterModel)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-		for _, ds := range strings.Split(*days, ",") {
-			d, err := day.Parse(strings.TrimSpace(ds))
-			if err != nil {
-				return err
-			}
-			if row, err := st.GetDay(ctx, d); err == nil && row.Status == "draft" {
-				_ = st.SetStatus(ctx, d, "ready", "") // rewrite with this model
-			}
-			before := 0.0
-			if row, err := st.GetDay(ctx, d); err == nil {
-				before = row.CostUSD
-			}
-			t0 := time.Now()
-			if err := p.RunSync(ctx, d, "backfill", "draft"); err != nil {
-				log.Error("eval day failed", "day", ds, "err", err)
-				continue
-			}
-			row, _ := st.GetDay(ctx, d)
-			md := fmt.Sprintf("# %s\n\n*%s · %s · significance %d · quiet=%v · tags: %s · model %s · cost $%.3f · %s*\n\n> %s\n\n%s\n\n---\nSignificance rationale: %s\n",
-				row.Title, day.Format(d), d.Weekday(), row.Significance, row.QuietDay, strings.Join(row.Tags, ", "),
-				row.WriterModel, row.CostUSD-before, time.Since(t0).Round(time.Second), row.Summary, row.Essay, row.SignificanceRationale)
-			path := filepath.Join(dir, day.Format(d)+".md")
-			if err := os.WriteFile(path, []byte(md), 0o644); err != nil {
-				return err
-			}
-			log.Info("eval written", "path", path, "words", len(strings.Fields(row.Essay)), "cost_usd", row.CostUSD-before)
-		}
-		return nil
 	})
 }
