@@ -383,7 +383,7 @@ func (c *Curator) write(ctx context.Context, userID string, picks []Pick) (int, 
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO feed_items (user_id, story_id, interest_id, version, headline, bottom_line, for_you, next, what_changed,
 			  body, focus, priority, model, basis_article_count, basis_analyzed_at, basis_explainer_version)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$6,$7,$10,$11,$12,$13,$14)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,nullif($9, ''),$6,$7,$10,$11,$12,$13,$14)
 			ON CONFLICT (user_id, story_id, version) DO NOTHING`,
 			userID, p.StoryID, interest, p.Version, p.Headline, p.BottomLine, p.ForYou, p.Next, p.WhatChanged, p.Priority, c.Model,
 			p.Basis.AnalyzedArticleCount, p.Basis.AnalyzedAt, p.Basis.ExplainerVersion)

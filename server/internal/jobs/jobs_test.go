@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/riverqueue/river"
 
+	"github.com/defaustok/humanhistory/server/internal/briefing"
+	"github.com/defaustok/humanhistory/server/internal/explain"
 	"github.com/defaustok/humanhistory/server/internal/feed"
 	"github.com/defaustok/humanhistory/server/internal/llm"
 	"github.com/defaustok/humanhistory/server/internal/notify"
@@ -32,11 +35,27 @@ func TestAlertLevel(t *testing.T) {
 }
 
 func TestSchedules(t *testing.T) {
-	if n := len(Schedules(false, 15*time.Minute, 2*time.Hour)); n != 4 {
+	if n := len(Schedules(false, 15*time.Minute, 2*time.Hour)); n != 5 {
 		t.Fatalf("without ingestion: %d schedules", n)
 	}
-	if n := len(Schedules(true, 15*time.Minute, 2*time.Hour)); n != 7 {
+	if n := len(Schedules(true, 15*time.Minute, 2*time.Hour)); n != 8 {
 		t.Fatalf("with ingestion: %d schedules", n)
+	}
+}
+
+func TestDeepFailure(t *testing.T) {
+	var snooze *river.JobSnoozeError
+	if err := deepFailure(fmt.Errorf("story 1: %w", llm.ErrDeferred)); !errors.As(err, &snooze) || snooze.Duration <= 0 || snooze.Duration > 24*time.Hour {
+		t.Fatalf("deferred work waits for the next UTC day: %v", err)
+	}
+	var cancel *river.JobCancelError
+	for _, err := range []error{explain.ErrNoMaterial, explain.ErrUnusable, briefing.ErrTooFew, briefing.ErrUnusable, llm.ErrRefused, store.ErrNotFound} {
+		if !errors.As(deepFailure(err), &cancel) {
+			t.Errorf("%v is not retried", err)
+		}
+	}
+	if err := errors.New("timeout"); deepFailure(err) != err {
+		t.Fatal("transient errors are retried")
 	}
 }
 
@@ -107,38 +126,77 @@ func TestQueueRefreshRules(t *testing.T) {
 	}
 }
 
-// fakeLLM picks every story it is shown.
+func TestQueueExplainRaisesPriority(t *testing.T) {
+	st := testdb.New(t)
+	ctx := context.Background()
+	rc, err := NewInsertOnly(st.Pool, quiet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := &Queue{Client: rc, Pool: st.Pool}
+	addStory(t, st, "e1")
+	var storyID int64
+	_ = st.Pool.QueryRow(ctx, `SELECT id FROM stories WHERE event_uri = 'e1'`).Scan(&storyID)
+	if err := q.Explain(ctx, storyID, PriorityNormal); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Explain(ctx, storyID, PriorityReader); err != nil {
+		t.Fatal(err)
+	}
+	var jobs, prio int
+	var requested bool
+	if err := st.Pool.QueryRow(ctx, `SELECT count(*), min(priority), (SELECT explain_requested_at IS NOT NULL FROM stories WHERE id = $1)
+		FROM river_job WHERE kind = 'explain_story'`, storyID).Scan(&jobs, &prio, &requested); err != nil {
+		t.Fatal(err)
+	}
+	if jobs != 1 || prio != PriorityReader || !requested {
+		t.Fatalf("jobs %d priority %d requested %v", jobs, prio, requested)
+	}
+}
+
+// fakeLLM picks every story it is shown, as the top pick, and fails any other call.
 type fakeLLM struct{}
 
 func (fakeLLM) JSON(_ context.Context, call llm.Call, out any) error {
+	if call.Stage != "curate" {
+		return fmt.Errorf("unexpected %s call", call.Stage)
+	}
 	var picks []map[string]any
 	for _, line := range strings.Split(call.User, "\n") {
 		var id int64
 		if n, _ := fmt.Sscanf(line, `<story id="%d"`, &id); n == 1 {
-			picks = append(picks, map[string]any{"story_id": id, "interest_id": 0, "headline": "H", "bottom_line": "B.", "for_you": "F.", "priority": "normal"})
+			picks = append(picks, map[string]any{"story_id": id, "interest_id": 0, "headline": "H", "bottom_line": "B.", "for_you": "F.", "priority": "top"})
 		}
 	}
 	b, _ := json.Marshal(map[string]any{"picks": picks})
 	return json.Unmarshal(b, out)
 }
 
-func TestWorkerCuratesQueuedUser(t *testing.T) {
+// TestWorkerCuratesWhileDeepBudgetIsSpent: with today's deep budget used up, curation still writes the cards, and
+// the explain job it asks for waits for the next UTC day without calling the model.
+func TestWorkerCuratesWhileDeepBudgetIsSpent(t *testing.T) {
 	st := testdb.New(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	log := quiet()
 	profiles := &profile.Repo{Pool: st.Pool}
-	budget := &feed.Budget{Store: st, DailyCapUSD: 0.03}
+	gov := &llm.Governor{Store: st, MonthlyCap: 300}
+	budget := &feed.Budget{Store: st, DailyCapUSD: 0.03, Gov: gov}
+	deep := &llm.DeepBudget{Store: st, DailyCap: 1, Gov: gov}
 	d := &Deps{
-		Store: st, Log: log, Notify: &notify.Notifier{Log: log}, Gov: &llm.Governor{Store: st, MonthlyCap: 300},
-		Profiles: profiles, Budget: budget,
-		Curator: &feed.Curator{Store: st, Profiles: profiles, LLM: fakeLLM{}, Model: "m", Budget: budget, Log: log},
+		Store: st, Log: log, Notify: &notify.Notifier{Log: log}, Gov: gov, Profiles: profiles, Budget: budget,
+		Curator:   &feed.Curator{Store: st, Profiles: profiles, LLM: fakeLLM{}, Model: "m", Budget: budget, Log: log},
+		Explainer: &explain.Writer{Pool: st.Pool, LLM: fakeLLM{}, Model: "claude-opus-5-5", Budget: deep, Log: log},
+	}
+	if err := st.RecordCall(ctx, store.LLMCall{Stage: "briefing", Model: "claude-opus-5-5", CostUSD: 1.2}); err != nil {
+		t.Fatal(err)
 	}
 	client, err := NewWorkerClient(d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	done, stop := client.Subscribe(river.EventKindJobCompleted, river.EventKindJobFailed, river.EventKindJobCancelled)
+	done, stop := client.Subscribe(river.EventKindJobCompleted, river.EventKindJobFailed, river.EventKindJobCancelled,
+		river.EventKindJobSnoozed)
 	defer stop()
 	if err := client.Start(ctx); err != nil {
 		t.Fatal(err)
@@ -151,26 +209,34 @@ func TestWorkerCuratesQueuedUser(t *testing.T) {
 	if s, err := q.Refresh(ctx, userID, 0, "button"); err != nil || s != StatusQueued {
 		t.Fatalf("refresh: %q %v", s, err)
 	}
-	for {
+	for curated := false; ; {
 		select {
 		case ev := <-done:
-			if ev.Job.Kind != "curate_user" {
-				continue
+			switch ev.Job.Kind {
+			case "curate_user":
+				if ev.Kind != river.EventKindJobCompleted {
+					t.Fatalf("curate job %s: %v", ev.Kind, ev.Job.Errors)
+				}
+				var n int
+				_ = st.Pool.QueryRow(ctx, `SELECT count(*) FROM feed_items WHERE user_id = $1`, userID).Scan(&n)
+				if n != 1 {
+					t.Fatalf("feed items = %d", n)
+				}
+				if ok, _ := q.Refreshing(ctx, userID); ok {
+					t.Fatal("still refreshing after completion")
+				}
+				curated = true
+			case "explain_story":
+				if ev.Kind != river.EventKindJobSnoozed || !curated {
+					t.Fatalf("explain job %s: %v", ev.Kind, ev.Job.Errors)
+				}
+				if ev.Job.Priority != PriorityTop || !ev.Job.ScheduledAt.After(time.Now().Add(llm.UntilTomorrow(time.Now())-time.Minute)) {
+					t.Fatalf("explain job priority %d, scheduled %s", ev.Job.Priority, ev.Job.ScheduledAt)
+				}
+				return
 			}
-			if ev.Kind != river.EventKindJobCompleted {
-				t.Fatalf("curate job %s: %v", ev.Kind, ev.Job.Errors)
-			}
-			var n int
-			_ = st.Pool.QueryRow(ctx, `SELECT count(*) FROM feed_items WHERE user_id = $1`, userID).Scan(&n)
-			if n != 1 {
-				t.Fatalf("feed items = %d", n)
-			}
-			if ok, _ := q.Refreshing(ctx, userID); ok {
-				t.Fatal("still refreshing after completion")
-			}
-			return
 		case <-ctx.Done():
-			t.Fatal("timed out waiting for curate_user")
+			t.Fatal("timed out waiting for the jobs")
 		}
 	}
 }

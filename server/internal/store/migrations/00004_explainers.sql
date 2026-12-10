@@ -25,8 +25,8 @@ CREATE TABLE explainer_views (
   FOREIGN KEY (story_id, version) REFERENCES story_explainers (story_id, version) ON DELETE CASCADE
 );
 
--- Set when an explain job is queued and cleared when it ends; the API reports "preparing" while it is set and no
--- explainer exists yet.
+-- Set when an explain job is queued and cleared when an explainer is saved. Until one exists, the API reports
+-- "preparing" for 10 minutes after the request; a failed run leaves it set, so readers re-ask at most that often.
 ALTER TABLE stories ADD COLUMN explain_requested_at timestamptz;
 
 -- The outlet's country (English name from Event Registry, '' when unknown): explain picks sources from different
@@ -58,7 +58,7 @@ CREATE TABLE briefing_views (
 -- Which scopes readers actually open, so background refreshes only spend on wanted briefings.
 CREATE TABLE briefing_scopes (
   scope          text PRIMARY KEY,
-  requested_at   timestamptz,  -- a brief job is queued (the API reports "preparing")
+  requested_at   timestamptz,  -- a brief job was queued; cleared when a briefing is saved (same rule as explain_requested_at)
   last_viewed_at timestamptz NOT NULL DEFAULT now()
 );
 

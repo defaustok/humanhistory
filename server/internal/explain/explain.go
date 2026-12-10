@@ -274,10 +274,9 @@ func (w *Writer) save(ctx context.Context, in Input, content feed.Explainer) (St
 	return s, tx.Commit(ctx)
 }
 
-// EndRequest clears a story's pending explain request after the job gave up, so the API stops reporting
-// "preparing" and a later open can ask again.
-func EndRequest(ctx context.Context, q feed.Querier, storyID int64) error {
-	_, err := q.Exec(ctx, `UPDATE stories SET explain_requested_at = NULL WHERE id = $1`, storyID)
+// Request marks a story's explainer as asked for ("preparing" for feed.ExplainRequestTTL).
+func Request(ctx context.Context, q feed.Querier, storyID int64) error {
+	_, err := q.Exec(ctx, `UPDATE stories SET explain_requested_at = now() WHERE id = $1`, storyID)
 	return err
 }
 

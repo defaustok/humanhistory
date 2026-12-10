@@ -20,6 +20,7 @@ import (
 
 	"github.com/defaustok/humanhistory/server/internal/feed"
 	"github.com/defaustok/humanhistory/server/internal/llm"
+	"github.com/defaustok/humanhistory/server/internal/localize"
 	"github.com/defaustok/humanhistory/server/internal/profile"
 	"github.com/defaustok/humanhistory/server/internal/store"
 	"github.com/defaustok/humanhistory/server/internal/textutil"
@@ -408,24 +409,37 @@ func (w *Writer) save(ctx context.Context, scope string, content feed.Briefing, 
 	return s, tx.Commit(ctx)
 }
 
-// Viewed records that a reader opened the scope's briefing, which keeps it refreshed in the background.
-func Viewed(ctx context.Context, q feed.Querier, scope string) error {
-	_, err := q.Exec(ctx, `INSERT INTO briefing_scopes (scope, last_viewed_at) VALUES ($1, now())
-		ON CONFLICT (scope) DO UPDATE SET last_viewed_at = now()`, scope)
-	return err
+// Viewed records that a reader opened the scope's briefing, which keeps it refreshed in the background. It returns
+// when the scope's next briefing was asked for, nil when no request is open.
+func Viewed(ctx context.Context, q feed.Querier, scope string) (*time.Time, error) {
+	var requested *time.Time
+	err := q.QueryRow(ctx, `INSERT INTO briefing_scopes (scope, last_viewed_at) VALUES ($1, now())
+		ON CONFLICT (scope) DO UPDATE SET last_viewed_at = now() RETURNING requested_at`, scope).Scan(&requested)
+	return requested, err
 }
 
-// Requested marks a scope's briefing as being written ("preparing").
+// Requested marks a scope's briefing as being written ("preparing" for feed.ExplainRequestTTL).
 func Requested(ctx context.Context, q feed.Querier, scope string) error {
 	_, err := q.Exec(ctx, `INSERT INTO briefing_scopes (scope, requested_at) VALUES ($1, now())
 		ON CONFLICT (scope) DO UPDATE SET requested_at = now()`, scope)
 	return err
 }
 
-// EndRequest clears a scope's pending request after the job ended without a briefing.
-func EndRequest(ctx context.Context, q feed.Querier, scope string) error {
-	_, err := q.Exec(ctx, `UPDATE briefing_scopes SET requested_at = NULL WHERE scope = $1`, scope)
-	return err
+// Targets returns the non-English languages and styles of the scope's followers, so their view of a new briefing
+// is written before they open it.
+func Targets(ctx context.Context, q feed.Querier, scope string) ([]localize.Target, error) {
+	rows, err := q.Query(ctx, `SELECT DISTINCT p.language, p.style FROM interests i JOIN profiles p ON p.user_id = i.user_id
+		WHERE p.language <> 'en'
+		  AND $1 = CASE WHEN i.kind = 'topic' THEN 'topic:' || i.topic_key ELSE 'interest:' || i.id END
+		ORDER BY 1, 2`, scope)
+	if err != nil {
+		return nil, fmt.Errorf("briefing targets: %w", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (localize.Target, error) {
+		var t localize.Target
+		err := row.Scan(&t.Lang, &t.Style)
+		return t, err
+	})
 }
 
 // DueScopes returns the scopes viewed within ViewedWindow whose briefing is missing or stale.

@@ -87,7 +87,7 @@ func TestCurateWritesCardsAndUpdateCards(t *testing.T) {
 	var version int
 	var body, focus, bottom, forYou, changed string
 	var next []Next
-	if err := st.Pool.QueryRow(ctx, `SELECT interest_id, version, body, focus, bottom_line, for_you, next, what_changed
+	if err := st.Pool.QueryRow(ctx, `SELECT interest_id, version, body, focus, bottom_line, for_you, next, coalesce(what_changed, '')
 		FROM feed_items WHERE story_id = $1`, s1).Scan(&interestID, &version, &body, &focus, &bottom, &forYou, &next, &changed); err != nil {
 		t.Fatal(err)
 	}

@@ -138,8 +138,8 @@ func TestBriefTopicAndCustomScopes(t *testing.T) {
 	}
 
 	// Staleness: only viewed scopes, at most every 3 hours, after 2 new significant stories.
-	if err := Viewed(ctx, st.Pool, "topic:ai"); err != nil {
-		t.Fatal(err)
+	if requested, err := Viewed(ctx, st.Pool, "topic:ai"); err != nil || requested != nil {
+		t.Fatalf("viewing returns the open request: %v %v", requested, err)
 	}
 	due, err := DueScopes(ctx, st.Pool, now)
 	if err != nil || len(due) != 0 {
@@ -173,7 +173,7 @@ func TestPruneKeepsFiveVersions(t *testing.T) {
 			}
 		}
 	}
-	if err := Viewed(ctx, st.Pool, Scope(in)); err != nil {
+	if _, err := Viewed(ctx, st.Pool, Scope(in)); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := Prune(ctx, st.Pool); err != nil || n != 4 {
@@ -194,5 +194,31 @@ func TestPruneKeepsFiveVersions(t *testing.T) {
 	_ = st.Pool.QueryRow(ctx, `SELECT count(*) FROM briefing_scopes`).Scan(&scopes)
 	if scopes != 0 {
 		t.Fatal("a deleted interest's scope goes")
+	}
+}
+
+func TestTargets(t *testing.T) {
+	st := testdb.New(t)
+	ctx := context.Background()
+	profiles := &profile.Repo{Pool: st.Pool}
+	ru, _ := testdb.User(t, st, "ru@example.com", true)
+	en, _ := testdb.User(t, st, "en@example.com", true)
+	if _, err := st.Pool.Exec(ctx, `UPDATE profiles SET language = 'ru', style = 'simple' WHERE user_id = $1`, ru); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{ru, en} {
+		if _, _, err := profiles.AddInterest(ctx, u, "topic", "ai", "AI"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chess, _, err := profiles.AddInterest(ctx, en, "custom", "", "Chess")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Targets(ctx, st.Pool, "topic:ai"); err != nil || fmt.Sprint(got) != "[{ru simple}]" {
+		t.Fatalf("topic followers %v %v", got, err)
+	}
+	if got, err := Targets(ctx, st.Pool, Scope(chess)); err != nil || len(got) != 0 {
+		t.Fatalf("an English owner reads the original: %v %v", got, err)
 	}
 }
