@@ -9,38 +9,39 @@ import (
 	"time"
 )
 
+// DeniedSources are publishers whose terms forbid AI use of their content (owner decision, checked 2026-12-06).
+// Ingestion passes them to Event Registry as ignoreSourceUri and drops any article from them that slips through.
+var DeniedSources = []string{"reuters.com", "apnews.com", "nytimes.com", "bbc.co.uk", "bbc.com", "theguardian.com"}
+
+// Denied reports whether a source domain (or a subdomain of it) is on the deny-list.
+func Denied(domain string) bool {
+	domain = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(domain)), "www.")
+	for _, d := range DeniedSources {
+		if domain == d || strings.HasSuffix(domain, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
 // Config holds every runtime setting. Secrets come only from the environment.
 type Config struct {
 	DatabaseURL string
 	Port        string
 
-	AnthropicAPIKey      string
-	WriterModel          string
-	BriefModel           string
-	MonthlyBudgetUSD     float64
-	LiveReservePerDayUSD float64
-	PromptVersion        string
+	AnthropicAPIKey  string
+	AnalyzeModel     string
+	CurateModel      string
+	MonthlyBudgetUSD float64
+	UserDailyAIUSD   float64
 
-	BackfillEnabled            bool
-	BackfillStart              time.Time
-	BackfillMaxInFlightCollect int
-	LiveRunHourUTC             int
+	NewsAPIKey             string
+	IngestEnabled          bool
+	IngestInterval         time.Duration
+	IngestTargetedInterval time.Duration
+	IngestMaxArticles      int
+	ERTokenReserve         int
 
-	ContactURL         string
-	GDELTEnabled       bool
-	PublisherMaxPerDay int
-	WaybackEnabled     bool
-
-	// Web research before writing (Claude server-side web_search/web_fetch). Only for recent days:
-	// for older days search returns later reporting, which would leak hindsight.
-	ResearchEnabled     bool
-	ResearchModel       string
-	ResearchMaxAgeDays  int
-	ResearchMaxSearches int64
-	ResearchMaxFetches  int64
-
-	WebRevalidateURL string
-	RevalidateSecret string
 	TelegramBotToken string
 	TelegramChatID   string
 }
@@ -48,41 +49,33 @@ type Config struct {
 // Load reads configuration from the environment and validates it.
 func Load() (Config, error) {
 	c := Config{
-		DatabaseURL:                os.Getenv("DATABASE_URL"),
-		Port:                       env("PORT", "8080"),
-		AnthropicAPIKey:            os.Getenv("ANTHROPIC_API_KEY"),
-		WriterModel:                env("WRITER_MODEL", "claude-opus-5-5"),
-		BriefModel:                 env("BRIEF_MODEL", "claude-haiku-5-5"),
-		MonthlyBudgetUSD:           envFloat("AI_MONTHLY_BUDGET_USD", 300),
-		LiveReservePerDayUSD:       envFloat("LIVE_RESERVE_PER_DAY_USD", 1.5),
-		PromptVersion:              env("PROMPT_VERSION", "v2"),
-		BackfillEnabled:            envBool("BACKFILL_ENABLED", false),
-		BackfillMaxInFlightCollect: envInt("BACKFILL_MAX_INFLIGHT_COLLECT", 2),
-		LiveRunHourUTC:             envInt("LIVE_RUN_HOUR_UTC", 3),
-		ContactURL:                 env("CONTACT_URL", "https://github.com/defaustok/humanhistory"),
-		GDELTEnabled:               envBool("GDELT_ENABLED", true),
-		PublisherMaxPerDay:         envInt("PUBLISHER_MAX_PER_DAY", 60),
-		WaybackEnabled:             envBool("WAYBACK_ENABLED", true),
-		ResearchEnabled:            envBool("RESEARCH_ENABLED", true),
-		ResearchModel:              env("RESEARCH_MODEL", "claude-sonnet-5-5"),
-		ResearchMaxAgeDays:         envInt("RESEARCH_MAX_AGE_DAYS", 3),
-		ResearchMaxSearches:        int64(envInt("RESEARCH_MAX_SEARCHES", 20)),
-		ResearchMaxFetches:         int64(envInt("RESEARCH_MAX_FETCHES", 6)),
-		WebRevalidateURL:           os.Getenv("WEB_REVALIDATE_URL"),
-		RevalidateSecret:           os.Getenv("REVALIDATE_SECRET"),
-		TelegramBotToken:           os.Getenv("TELEGRAM_BOT_TOKEN"),
-		TelegramChatID:             os.Getenv("TELEGRAM_CHAT_ID"),
+		DatabaseURL:            os.Getenv("DATABASE_URL"),
+		Port:                   env("PORT", "8080"),
+		AnthropicAPIKey:        os.Getenv("ANTHROPIC_API_KEY"),
+		AnalyzeModel:           env("ANALYZE_MODEL", "claude-haiku-5-5"),
+		CurateModel:            env("CURATE_MODEL", "claude-haiku-5-5"),
+		MonthlyBudgetUSD:       envFloat("AI_MONTHLY_BUDGET_USD", 300),
+		UserDailyAIUSD:         envFloat("USER_DAILY_AI_USD", 0.03),
+		NewsAPIKey:             strings.TrimSpace(os.Getenv("NEWSAPI_AI_KEY")),
+		IngestEnabled:          envBool("INGEST_ENABLED", false),
+		IngestInterval:         envDuration("INGEST_INTERVAL", 15*time.Minute),
+		IngestTargetedInterval: envDuration("INGEST_TARGETED_INTERVAL", 2*time.Hour),
+		IngestMaxArticles:      envInt("INGEST_MAX_ARTICLES", 100),
+		ERTokenReserve:         envInt("ER_TOKEN_RESERVE", 300),
+		TelegramBotToken:       os.Getenv("TELEGRAM_BOT_TOKEN"),
+		TelegramChatID:         os.Getenv("TELEGRAM_CHAT_ID"),
 	}
-	start, err := time.Parse("2006-01-02", env("BACKFILL_START", "2022-11-30"))
-	if err != nil {
-		return c, fmt.Errorf("BACKFILL_START: %w", err)
-	}
-	c.BackfillStart = start.UTC()
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
 	}
-	if c.LiveRunHourUTC < 0 || c.LiveRunHourUTC > 23 {
-		return c, fmt.Errorf("LIVE_RUN_HOUR_UTC must be 0-23")
+	if c.IngestInterval < time.Minute {
+		return c, fmt.Errorf("INGEST_INTERVAL must be at least 1m")
+	}
+	if c.IngestTargetedInterval < 5*time.Minute {
+		return c, fmt.Errorf("INGEST_TARGETED_INTERVAL must be at least 5m")
+	}
+	if c.IngestMaxArticles < 1 || c.IngestMaxArticles > 2000 {
+		return c, fmt.Errorf("INGEST_MAX_ARTICLES must be 1-2000")
 	}
 	return c, nil
 }
@@ -95,10 +88,8 @@ func (c Config) RequireAI() error {
 	return nil
 }
 
-// UserAgent is the crawler identity; the contact URL satisfies Wikimedia's UA policy.
-func (c Config) UserAgent() string {
-	return "HumanHistoryBot/1.0 (+" + c.ContactURL + ")"
-}
+// IngestActive reports whether the scheduled ingestion jobs may call Event Registry.
+func (c Config) IngestActive() bool { return c.IngestEnabled && c.NewsAPIKey != "" }
 
 func env(k, def string) string {
 	if v := strings.TrimSpace(os.Getenv(k)); v != "" {
@@ -123,6 +114,13 @@ func envFloat(k string, def float64) float64 {
 
 func envBool(k string, def bool) bool {
 	if v, err := strconv.ParseBool(env(k, "")); err == nil {
+		return v
+	}
+	return def
+}
+
+func envDuration(k string, def time.Duration) time.Duration {
+	if v, err := time.ParseDuration(env(k, "")); err == nil {
 		return v
 	}
 	return def
