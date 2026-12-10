@@ -208,7 +208,9 @@ func (r *Repo) List(ctx context.Context, q ListQuery) ([]Item, *Cursor, error) {
 	}
 	now := time.Now()
 	rows, err := r.Pool.Query(ctx, `
-		SELECT f.id, f.story_id, f.interest_id, i.kind, i.topic_key, i.label, f.headline, f.bottom_line, f.for_you, f.next,
+		-- A card written by a worker that predates migration 00004 has only body/focus.
+		SELECT f.id, f.story_id, f.interest_id, i.kind, i.topic_key, i.label, f.headline,
+		  coalesce(nullif(f.bottom_line, ''), f.body), coalesce(nullif(f.for_you, ''), f.focus), f.next,
 		  coalesce(f.what_changed, ''), f.priority, f.version, f.created_at, s.last_seen, s.source_count, f.reaction, f.saved, f.seen_at IS NOT NULL,
 		  EXISTS (SELECT 1 FROM story_explainers x WHERE x.story_id = s.id), s.explain_requested_at
 		FROM feed_items f
