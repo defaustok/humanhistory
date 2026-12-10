@@ -79,6 +79,13 @@ test.describe("understanding", () => {
     await card.getByRole("button", { name: "Explain", exact: true }).click();
     await expect(card.locator(".explainer .ex-label").first()).toHaveText("What changed", { timeout: 15_000 });
     await expect(card.locator(".explainer .ex-changed")).not.toBeEmpty();
+
+    // When the explanation's "What changed" is the card's own, word for word, it isn't repeated.
+    const trains = page.locator("article.card", { hasText: "night trains" });
+    await expect(trains.locator(".card-changed")).toBeVisible();
+    await trains.getByRole("button", { name: "Explain", exact: true }).click();
+    await expect(trains.locator(".explainer .ex-label").first()).toHaveText("What happened", { timeout: 15_000 });
+    await expect(trains.locator(".explainer .ex-changed")).toHaveCount(0);
   });
 
   test("an interest tab shows where things stand, and a story link scrolls to its card", async ({ page }) => {

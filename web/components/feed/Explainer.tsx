@@ -115,17 +115,20 @@ function Prose({ text }: { text: string }) {
 
 function ExplainerView({
   explainer: e,
+  item,
   headingLevel: level,
   onSourceClick,
   onClose,
   sample,
-}: Omit<Props, "data" | "item" | "id"> & { explainer: ExplainerData; sample?: boolean }) {
+}: Omit<Props, "data" | "id"> & { explainer: ExplainerData; sample?: boolean }) {
   const { t } = useI18n();
+  // The update card already shows its "What changed" right above; don't repeat it word for word.
+  const changed = e.what_changed && !(item.is_update && e.what_changed === item.what_changed) ? e.what_changed : null;
   return (
     <div className="ex-body">
-      {e.what_changed ? (
+      {changed ? (
         <Section label={t("explainer.whatChanged")} level={level} className="ex-changed">
-          <Prose text={e.what_changed} />
+          <Prose text={changed} />
         </Section>
       ) : null}
       {e.what_happened ? (

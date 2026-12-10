@@ -119,7 +119,7 @@ const explainerOpen = (headline) => async (page) => {
 /** An interest tab's briefing, compact or with "More" open. */
 const briefing = (label, more = false) => async (page) => {
   await feed()(page);
-  await page.locator(`.sidebar a:has-text("${label}"), .chipbar a:has-text("${label}")`).first().click();
+  await page.locator(`.sidebar a:has-text("${label}"):visible, .chipbar a:has-text("${label}"):visible`).first().click();
   await page.locator(".brief-summary").waitFor({ timeout: 20_000 });
   if (more) await page.locator(".brief-more").click();
 };
@@ -155,7 +155,7 @@ for (const theme of ["light", "dark"]) {
 for (const theme of ["light", "dark"]) {
   await shoot("feed-explainer", { viewport: "desktop", theme, state: reader.state }, explainerOpen("EU finalises"));
   await shoot("feed-explainer", { viewport: "phone", theme, state: reader.state }, explainerOpen("EU finalises"));
-  await shoot("feed-update", { viewport: "laptop", theme, state: reader.state }, explainerOpen("Black Sea"));
+  await shoot("feed-update", { viewport: "laptop", theme, state: reader.state }, explainerOpen("night trains"));
   await shoot("feed-briefing", { viewport: "laptop", theme, state: reader.state }, briefing("Artificial intelligence"));
   await shoot("feed-briefing-more", { viewport: "laptop", theme, state: reader.state, fullPage: true }, briefing("Artificial intelligence", true));
   await shoot("feed-briefing", { viewport: "phone", theme, state: reader.state }, briefing("Science"));

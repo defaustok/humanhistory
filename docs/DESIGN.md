@@ -104,7 +104,7 @@ Every consequence carries a 6px dot for its likelihood: **green** (`--green`) = 
 ### Explainer (`components/feed/Explainer.tsx`)
 
 - Expands inline in the card, under the foot row: 14px margin, 16px padding-top, 1px `--hairline` divider. It enters with a 300ms opacity and 4px rise; content that arrives later crossfades in over 200ms.
-- Sections in this order, each only when non-empty, 22px apart: What changed (on a `--well` `--r-md` block, update cards only) · What happened · Why it matters · What could happen next (full consequence rows) · Background you need · Terms · What to watch · What's still unclear · Sources.
+- Sections in this order, each only when non-empty, 22px apart: What changed (on a `--well` `--r-md` block, update cards only, and skipped when it repeats the card's block word for word) · What happened · Why it matters · What could happen next (full consequence rows) · Background you need · Terms · What to watch · What's still unclear · Sources.
 - Section labels: 11/16 Geist Mono `--muted`, sentence case, 6px above the text. They are headings one level below the card headline.
 - Text: 15/24 `--ink`, `text-wrap: pretty`, 10px between paragraphs.
 - Terms: a definition list. The term is 15/24 at 500 `--ink`; the plain definition is 15/24 `--ink-2`. They sit side by side (term column `minmax(120px, 28%)`) at 640px and up, stacked below.
@@ -122,7 +122,7 @@ Every consequence carries a 6px dot for its likelihood: **green** (`--green`) = 
 
 - At the top of an interest tab (not All, not Saved), above the list: `--well`, `--r-lg`, padding 14/16px, 16px below it. It fades in over 200ms.
 - Head: "Where things stand · {interest}" in 13/20 at 500 (`--ink`, the interest in `--ink-2`), and on the right "updated 40m ago" in 11px Geist Mono `--muted`.
-- Summary: Source Serif 4 at 20/27, weight 400, `opsz` 24, `--ink`: the area's headline.
+- Summary: Source Serif 4 at 20/27 (18/25 under 480px), weight 400, `opsz` 24, `--ink`: the area's headline.
 - Forces (3–5), 8px apart when compact: a 20px trend glyph square (filled `TrendUp` on orange = rising, `Minus` on ink = steady, `TrendDown` on green = easing, tinted like interest icons; the trend's name is visually hidden text), the title in 13/20 at 500 `--ink`, and the number of stories in 11px Geist Mono `--muted` on the right.
 - Compact by default: the summary and the force titles. A ghost "More" button with a caret (`aria-expanded`) opens:
   - each force's explanation (13/20 `--ink-2`) and its stories, indented 30px to the title, with forces 16px apart;

@@ -2756,8 +2756,13 @@ label.option {
   }
 }
 
-/* Narrow cards: each consequence's label sits above its text, and the outlet count drops its icons. */
+/* Narrow cards: each consequence's label sits above its text, the outlet count drops its icons and
+   the briefing summary steps down a size so the first card stays in view. */
 @media (max-width: 479px) {
+  .brief-summary {
+    font-size: 18px;
+    line-height: 25px;
+  }
   .next {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
