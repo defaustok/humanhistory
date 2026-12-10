@@ -1,51 +1,97 @@
-// Package api serves the read-only JSON API consumed by the web app over the private network.
+// Package api serves the private JSON API behind the Next.js proxy (see docs/API.md).
 package api
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/defaustok/humanhistory/server/internal/day"
+	"github.com/defaustok/humanhistory/server/internal/auth"
+	"github.com/defaustok/humanhistory/server/internal/feed"
+	"github.com/defaustok/humanhistory/server/internal/jobs"
+	"github.com/defaustok/humanhistory/server/internal/profile"
 	"github.com/defaustok/humanhistory/server/internal/store"
 )
 
-// Day is the public JSON shape (see docs/API.md).
-type Day struct {
-	Date         string    `json:"date"`
-	Title        string    `json:"title"`
-	Summary      string    `json:"summary"`
-	Essay        string    `json:"essay"`
-	Tags         []string  `json:"tags"`
-	Significance int       `json:"significance"`
-	QuietDay     bool      `json:"quiet_day"`
-	PublishedAt  time.Time `json:"published_at"`
-	Prev         *string   `json:"prev"`
-	Next         *string   `json:"next"`
-}
+// Error codes (docs/API.md).
+const (
+	codeUnauthorized   = "unauthorized"
+	codeNotFound       = "not_found"
+	codeBadRequest     = "bad_request"
+	codeOnboarding     = "onboarding_required"
+	codeLimit          = "limit"
+	codeInternal       = "internal"
+	codeReauthRequired = "reauth_required"
+)
+
+// maxBody caps request bodies (the largest legal body is 100 events).
+const maxBody = 64 << 10
 
 // Server holds dependencies.
 type Server struct {
-	Store *store.Store
-	Log   *slog.Logger
+	Store    *store.Store
+	Profiles *profile.Repo
+	Feed     *feed.Repo
+	Queue    *jobs.Queue
+	Auth     *auth.Middleware
+	Log      *slog.Logger
+	Now      func() time.Time
+}
+
+// New builds a Server on a store and a job queue.
+func New(st *store.Store, q *jobs.Queue, log *slog.Logger) *Server {
+	profiles := &profile.Repo{Pool: st.Pool}
+	return &Server{
+		Store: st, Profiles: profiles, Feed: &feed.Repo{Pool: st.Pool}, Queue: q, Log: log,
+		Auth: &auth.Middleware{Lookup: auth.PGLookup{Pool: st.Pool}, Touch: profiles, Log: log},
+	}
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 // Router builds the HTTP handler.
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer, middleware.Timeout(15*time.Second))
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, codeNotFound) })
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusMethodNotAllowed, codeBadRequest)
+	})
 	r.Get("/healthz", s.health)
-	r.Get("/v1/days/latest", s.latest)
-	r.Get("/v1/days/{date}", s.byDate)
-	r.Get("/v1/index", s.index)
+	r.Get("/v1/topics", s.topics)
+	r.Group(func(r chi.Router) {
+		r.Use(s.Auth.Handler)
+		r.Get("/v1/me", s.getMe)
+		r.Delete("/v1/me", s.deleteMe)
+		r.Put("/v1/me/profile", s.putProfile)
+		r.Get("/v1/me/interests", s.listInterests)
+		r.Post("/v1/me/interests", s.addInterest)
+		r.Put("/v1/me/interests/order", s.orderInterests)
+		r.Delete("/v1/me/interests/{id}", s.deleteInterest)
+		r.Get("/v1/me/memo", s.getMemo)
+		r.Put("/v1/me/memo", s.putMemo)
+		r.Delete("/v1/me/memo", s.deleteMemo)
+		r.Post("/v1/me/tune", s.tune)
+		r.Get("/v1/feed", s.listFeed)
+		r.Get("/v1/feed/counts", s.counts)
+		r.Post("/v1/feed/refresh", s.refresh)
+		r.Post("/v1/feed/events", s.events)
+		r.Post("/v1/feed/{id}/feedback", s.feedback)
+		r.Post("/v1/feed/{id}/save", s.save)
+		r.Post("/v1/feed/{id}/hide", s.hide)
+	})
 	return r
 }
 
@@ -53,103 +99,80 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	if err := s.Store.Pool.Ping(ctx); err != nil {
-		writeJSON(w, r, http.StatusServiceUnavailable, map[string]any{"ok": false})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false})
 		return
 	}
-	writeJSON(w, r, http.StatusOK, map[string]any{"ok": true})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
-	d, err := s.Store.LatestPublishedDay(r.Context())
-	s.respondDay(w, r, d, err)
+func (s *Server) topics(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"topics": feed.Topics, "styles": feed.Styles, "languages": feed.Languages})
 }
 
-func (s *Server) byDate(w http.ResponseWriter, r *http.Request) {
-	t, err := day.Parse(chi.URLParam(r, "date"))
-	if err != nil {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "bad_date"})
-		return
-	}
-	d, err := s.Store.PublishedDay(r.Context(), t)
-	s.respondDay(w, r, d, err)
+// ---------- helpers ----------
+
+func identity(r *http.Request) auth.Identity {
+	id, _ := auth.FromContext(r.Context())
+	return id
 }
 
-func (s *Server) respondDay(w http.ResponseWriter, r *http.Request, d store.Day, err error) {
-	if errors.Is(err, store.ErrNotFound) {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "not_found"})
-		return
-	}
-	if err != nil {
-		s.Log.Error("day query", "err", err)
-		writeJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "internal"})
-		return
-	}
-	prev, next, err := s.Store.Neighbors(r.Context(), d.Day)
-	if err != nil {
-		s.Log.Error("neighbors", "err", err)
-	}
-	out := Day{
-		Date: day.Format(d.Day), Title: d.Title, Summary: d.Summary, Essay: d.Essay, Tags: nonNil(d.Tags),
-		Significance: d.Significance, QuietDay: d.QuietDay, Prev: fmtPtr(prev), Next: fmtPtr(next),
-	}
-	if d.PublishedAt != nil {
-		out.PublishedAt = d.PublishedAt.UTC()
-	}
-	writeJSON(w, r, http.StatusOK, out)
-}
-
-func (s *Server) index(w http.ResponseWriter, r *http.Request) {
-	entries, err := s.Store.Index(r.Context())
-	if err != nil {
-		s.Log.Error("index", "err", err)
-		writeJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "internal"})
-		return
-	}
-	type item struct {
-		Date  string `json:"date"`
-		Title string `json:"title"`
-	}
-	days := make([]item, 0, len(entries))
-	for _, e := range entries {
-		days = append(days, item{Date: day.Format(e.Date), Title: e.Title})
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{"days": days})
-}
-
-func writeJSON(w http.ResponseWriter, r *http.Request, status int, v any) {
+func writeJSON(w http.ResponseWriter, status int, v any) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		http.Error(w, "encode", http.StatusInternalServerError)
+		http.Error(w, `{"error":"internal"}`, http.StatusInternalServerError)
 		return
 	}
-	sum := sha256.Sum256(b)
-	etag := `"` + hex.EncodeToString(sum[:8]) + `"`
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	if status == http.StatusOK {
-		w.Header().Set("ETag", etag)
-		w.Header().Set("Cache-Control", "public, max-age=60")
-		if r.Header.Get("If-None-Match") == etag {
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
-	} else {
-		w.Header().Set("Cache-Control", "no-store")
-	}
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(b)
 }
 
-func fmtPtr(t *time.Time) *string {
+func writeError(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, map[string]string{"error": code})
+}
+
+// fail maps an error to a response and logs unexpected ones.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, codeNotFound)
+	case errors.Is(err, feed.ErrNotOnboarded):
+		writeError(w, http.StatusConflict, codeOnboarding)
+	case errors.Is(err, profile.ErrLimit):
+		writeError(w, http.StatusBadRequest, codeLimit)
+	default:
+		s.Log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+		writeError(w, http.StatusInternalServerError, codeInternal)
+	}
+}
+
+// decode reads a JSON body into v; it answers 400 itself and returns false on failure.
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, codeBadRequest)
+		return false
+	}
+	return true
+}
+
+// pathID parses the {id} URL parameter; it answers 404 itself and returns false when it isn't a positive integer.
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusNotFound, codeNotFound)
+		return 0, false
+	}
+	return id, true
+}
+
+func noContent(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
+
+func utc(t *time.Time) *time.Time {
 	if t == nil {
 		return nil
 	}
-	s := day.Format(*t)
-	return &s
-}
-
-func nonNil(v []string) []string {
-	if v == nil {
-		return []string{}
-	}
-	return v
+	u := t.UTC()
+	return &u
 }

@@ -1,14 +1,8 @@
 import type { MetadataRoute } from "next";
-import { connection } from "next/server";
 
-import { getIndex, SITE_URL } from "@/lib/api";
+import { SITE_URL } from "@/lib/brand";
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  await connection(); // render at request time: the private API can't be reached during the build
-  const days = await getIndex();
-  const last = days[days.length - 1]?.date;
-  return [
-    { url: `${SITE_URL}/`, changeFrequency: "daily", priority: 1, lastModified: last },
-    ...days.map((d) => ({ url: `${SITE_URL}/${d.date}`, changeFrequency: "yearly" as const, priority: 0.6, lastModified: d.date })),
-  ];
+/** Only the landing page is public. */
+export default function sitemap(): MetadataRoute.Sitemap {
+  return [{ url: `${SITE_URL}/`, changeFrequency: "weekly", priority: 1 }];
 }

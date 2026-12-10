@@ -16,18 +16,25 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@gsap/react": "2.1.2",
     "@number-flow/react": "0.6.2",
-    "gsap": "3.15.1",
+    "@phosphor-icons/react": "^2.1.10",
+    "@react-email/components": "^1.0.12",
+    "@react-email/render": "^2.3.1",
+    "better-auth": "1.6.35",
+    "kysely": "^0.28.17",
     "next": "16.5.0",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "resend": "^6.43.1",
     "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",

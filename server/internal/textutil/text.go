@@ -140,6 +140,15 @@ func CanonicalURL(raw string) string {
 	return u.String()
 }
 
+// Domain returns the host of a URL, lower-cased and without "www.".
+func Domain(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+}
+
 // WordCount counts whitespace-separated words.
 func WordCount(s string) int { return len(strings.Fields(s)) }
 
