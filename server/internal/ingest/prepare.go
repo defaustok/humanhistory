@@ -30,11 +30,11 @@ type Row struct {
 	SourceRank  *int
 	// SourceCountry is the outlet's country (English name, "" when unknown); explain diversifies on it.
 	SourceCountry string
-	PublishedAt time.Time
-	CollectedAt time.Time
-	EventURI    string
-	Concepts    json.RawMessage
-	Categories  json.RawMessage
+	PublishedAt   time.Time
+	CollectedAt   time.Time
+	EventURI      string
+	Concepts      json.RawMessage
+	Categories    json.RawMessage
 }
 
 // PrepStats counts why articles were dropped.

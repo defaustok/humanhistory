@@ -22,3 +22,18 @@ var Memo string
 //
 //go:embed interest.md
 var Interest string
+
+// Explain writes the deep explainer of one story (Opus, English).
+//
+//go:embed explain.md
+var Explain string
+
+// Briefing writes "where things stand" for one interest scope (Opus, English).
+//
+//go:embed briefing.md
+var Briefing string
+
+// Localize translates and restyles an explainer or briefing for one reader language and style (Haiku).
+//
+//go:embed localize.md
+var Localize string

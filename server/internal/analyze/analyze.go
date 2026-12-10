@@ -159,18 +159,18 @@ func Chunks(in []Input, size int) [][]Input {
 }
 
 type rawStory struct {
-	StoryID      int64    `json:"story_id"`
-	Title        string   `json:"title"`
-	Summary      string   `json:"summary"`
-	Facts        []string `json:"facts"`
-	NewFacts     []string `json:"new_facts"`
+	StoryID      int64       `json:"story_id"`
+	Title        string      `json:"title"`
+	Summary      string      `json:"summary"`
+	Facts        []string    `json:"facts"`
+	NewFacts     []string    `json:"new_facts"`
 	Why          string      `json:"why"`
 	Next         []feed.Next `json:"next"`
 	Kind         string      `json:"kind"`
-	Topics       []string `json:"topics"`
-	Entities     []string `json:"entities"`
-	Countries    []string `json:"countries"`
-	Significance int      `json:"significance"`
+	Topics       []string    `json:"topics"`
+	Entities     []string    `json:"entities"`
+	Countries    []string    `json:"countries"`
+	Significance int         `json:"significance"`
 }
 
 type rawResponse struct {
