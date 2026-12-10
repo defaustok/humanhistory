@@ -37,16 +37,121 @@ type Item struct {
 	InterestID     *int64
 	InterestLabel  *string
 	Headline       string
-	Body           string
-	Focus          string
+	BottomLine     string
+	ForYou         string
+	Next           []Next
+	WhatChanged    string
+	Explainer      string // ExplainerReady | ExplainerPreparing | ExplainerPending
 	Priority       string
 	Version        int
 	CreatedAt      time.Time
 	StoryUpdatedAt time.Time
+	SourceCount    int
 	Sources        []SourceLink
 	Reaction       *string
 	Saved          bool
 	Seen           bool
+}
+
+// States of a story's explainer (docs/API.md).
+const (
+	ExplainerReady     = "ready"
+	ExplainerPreparing = "preparing"
+	ExplainerPending   = "pending"
+)
+
+// ExplainRequestTTL is how long an explain request counts as in progress. A failed run leaves its request in place,
+// so readers waiting on a story that can't be explained ask again at most this often.
+const ExplainRequestTTL = 10 * time.Minute
+
+// Requested reports whether a request made at t is still in progress.
+func Requested(t *time.Time, now time.Time) bool { return t != nil && now.Sub(*t) < ExplainRequestTTL }
+
+// ExplainerState is the state of a story's explainer.
+func ExplainerState(explained bool, requestedAt *time.Time, now time.Time) string {
+	switch {
+	case explained:
+		return ExplainerReady
+	case Requested(requestedAt, now):
+		return ExplainerPreparing
+	}
+	return ExplainerPending
+}
+
+// Card is the part of a reader's card the explainer endpoint needs.
+type Card struct {
+	ID                 int64
+	StoryID            int64
+	Headline           string
+	SourceCount        int // distinct outlets covering the story
+	ExplainRequestedAt *time.Time
+}
+
+// Card returns one of the user's visible cards, or store.ErrNotFound.
+func (r *Repo) Card(ctx context.Context, userID string, itemID int64) (Card, error) {
+	c := Card{ID: itemID}
+	err := r.Pool.QueryRow(ctx, `SELECT f.story_id, f.headline, s.source_count, s.explain_requested_at FROM feed_items f
+		JOIN stories s ON s.id = f.story_id WHERE f.id = $1 AND f.user_id = $2 AND NOT f.hidden`, itemID, userID).
+		Scan(&c.StoryID, &c.Headline, &c.SourceCount, &c.ExplainRequestedAt)
+	return c, store.NoRows(err)
+}
+
+// StoryCard is a reader's newest visible card for a story.
+type StoryCard struct {
+	ItemID   int64
+	Headline string
+}
+
+// StoryCards returns the user's newest visible card for each of the stories that has one.
+func (r *Repo) StoryCards(ctx context.Context, userID string, storyIDs []int64) (map[int64]StoryCard, error) {
+	rows, err := r.Pool.Query(ctx, `SELECT DISTINCT ON (story_id) story_id, id, headline FROM feed_items
+		WHERE user_id = $1 AND story_id = ANY($2) AND NOT hidden ORDER BY story_id, version DESC`, userID, storyIDs)
+	if err != nil {
+		return nil, fmt.Errorf("story cards: %w", err)
+	}
+	defer rows.Close()
+	out := map[int64]StoryCard{}
+	for rows.Next() {
+		var id int64
+		var c StoryCard
+		if err := rows.Scan(&id, &c.ItemID, &c.Headline); err != nil {
+			return nil, err
+		}
+		out[id] = c
+	}
+	return out, rows.Err()
+}
+
+// SourcesByArticles returns the links of the given articles, in their order.
+func (r *Repo) SourcesByArticles(ctx context.Context, ids []int64) ([]SourceLink, error) {
+	rows, err := r.Pool.Query(ctx, `SELECT a.source_title, a.url, a.source_uri, a.lang FROM unnest($1::bigint[]) WITH ORDINALITY x(id, n)
+		JOIN articles a ON a.id = x.id ORDER BY x.n`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("explainer sources: %w", err)
+	}
+	defer rows.Close()
+	out := []SourceLink{}
+	for rows.Next() {
+		var s SourceLink
+		var srcURI string
+		if err := rows.Scan(&s.Name, &s.URL, &srcURI, &s.Lang); err != nil {
+			return nil, err
+		}
+		out = append(out, link(s, srcURI))
+	}
+	return out, rows.Err()
+}
+
+// link fills a source's domain and name from its URL or source URI.
+func link(s SourceLink, srcURI string) SourceLink {
+	s.Domain = textutil.Domain(s.URL)
+	if s.Domain == "" {
+		s.Domain = srcURI
+	}
+	if s.Name == "" {
+		s.Name = s.Domain
+	}
+	return s
 }
 
 // Cursor is a position in a newest-first feed.
@@ -101,9 +206,13 @@ func (r *Repo) List(ctx context.Context, q ListQuery) ([]Item, *Cursor, error) {
 	if q.Before != nil {
 		beforeAt, beforeID = &q.Before.CreatedAt, q.Before.ID
 	}
+	now := time.Now()
 	rows, err := r.Pool.Query(ctx, `
-		SELECT f.id, f.story_id, f.interest_id, i.kind, i.topic_key, i.label, f.headline, f.body, f.focus, f.priority,
-		  f.version, f.created_at, s.last_seen, f.reaction, f.saved, f.seen_at IS NOT NULL
+		-- A card written by a worker that predates migration 00004 has only body/focus.
+		SELECT f.id, f.story_id, f.interest_id, i.kind, i.topic_key, i.label, f.headline,
+		  coalesce(nullif(f.bottom_line, ''), f.body), coalesce(nullif(f.for_you, ''), f.focus), f.next,
+		  coalesce(f.what_changed, ''), f.priority, f.version, f.created_at, s.last_seen, s.source_count, f.reaction, f.saved, f.seen_at IS NOT NULL,
+		  EXISTS (SELECT 1 FROM story_explainers x WHERE x.story_id = s.id), s.explain_requested_at
 		FROM feed_items f
 		JOIN stories s ON s.id = f.story_id
 		LEFT JOIN interests i ON i.id = f.interest_id
@@ -120,11 +229,15 @@ func (r *Repo) List(ctx context.Context, q ListQuery) ([]Item, *Cursor, error) {
 	for rows.Next() {
 		var it Item
 		var kind, topicKey, label *string
-		if err := rows.Scan(&it.ID, &it.StoryID, &it.InterestID, &kind, &topicKey, &label, &it.Headline, &it.Body, &it.Focus,
-			&it.Priority, &it.Version, &it.CreatedAt, &it.StoryUpdatedAt, &it.Reaction, &it.Saved, &it.Seen); err != nil {
+		var explained bool
+		var requestedAt *time.Time
+		if err := rows.Scan(&it.ID, &it.StoryID, &it.InterestID, &kind, &topicKey, &label, &it.Headline, &it.BottomLine, &it.ForYou,
+			&it.Next, &it.WhatChanged, &it.Priority, &it.Version, &it.CreatedAt, &it.StoryUpdatedAt, &it.SourceCount, &it.Reaction,
+			&it.Saved, &it.Seen, &explained, &requestedAt); err != nil {
 			rows.Close()
 			return nil, nil, err
 		}
+		it.Explainer = ExplainerState(explained, requestedAt, now)
 		if label != nil {
 			l := InterestLabel(deref(kind), deref(topicKey), *label, q.Lang)
 			it.InterestLabel = &l
@@ -198,14 +311,7 @@ func (r *Repo) attachSources(ctx context.Context, items []Item, lang string) err
 		if len(by[storyID]) >= MaxSources {
 			continue
 		}
-		s.Domain = textutil.Domain(s.URL)
-		if s.Domain == "" {
-			s.Domain = srcURI
-		}
-		if s.Name == "" {
-			s.Name = s.Domain
-		}
-		by[storyID] = append(by[storyID], s)
+		by[storyID] = append(by[storyID], link(s, srcURI))
 	}
 	if err := rows.Err(); err != nil {
 		return err

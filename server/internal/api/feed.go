@@ -20,12 +20,16 @@ type itemJSON struct {
 	InterestID     *int64            `json:"interest_id"`
 	InterestLabel  *string           `json:"interest_label"`
 	Headline       string            `json:"headline"`
-	Body           string            `json:"body"`
-	Focus          string            `json:"focus"`
+	BottomLine     string            `json:"bottom_line"`
+	ForYou         string            `json:"for_you"`
+	Next           []feed.Next       `json:"next"`
+	WhatChanged    *string           `json:"what_changed"`
+	Explainer      string            `json:"explainer"`
 	Priority       string            `json:"priority"`
 	IsUpdate       bool              `json:"is_update"`
 	CreatedAt      time.Time         `json:"created_at"`
 	StoryUpdatedAt time.Time         `json:"story_updated_at"`
+	SourceCount    int               `json:"source_count"`
 	Sources        []feed.SourceLink `json:"sources"`
 	Reaction       *string           `json:"reaction"`
 	Saved          bool              `json:"saved"`
@@ -37,12 +41,30 @@ func toItem(it feed.Item) itemJSON {
 	if src == nil {
 		src = []feed.SourceLink{}
 	}
+	next := it.Next
+	if next == nil {
+		next = []feed.Next{}
+	}
+	isUpdate := it.Version > 1
+	var changed *string
+	if isUpdate {
+		changed = nullable(it.WhatChanged)
+	}
 	return itemJSON{
 		ID: it.ID, StoryID: it.StoryID, InterestID: it.InterestID, InterestLabel: it.InterestLabel,
-		Headline: it.Headline, Body: it.Body, Focus: it.Focus, Priority: it.Priority, IsUpdate: it.Version > 1,
-		CreatedAt: it.CreatedAt.UTC(), StoryUpdatedAt: it.StoryUpdatedAt.UTC(), Sources: src,
+		Headline: it.Headline, BottomLine: it.BottomLine, ForYou: it.ForYou, Next: next, WhatChanged: changed,
+		Explainer: it.Explainer, Priority: it.Priority, IsUpdate: isUpdate,
+		CreatedAt: it.CreatedAt.UTC(), StoryUpdatedAt: it.StoryUpdatedAt.UTC(), SourceCount: it.SourceCount, Sources: src,
 		Reaction: it.Reaction, Saved: it.Saved, Seen: it.Seen,
 	}
+}
+
+// nullable maps "" to null.
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func isNotFound(err error) bool { return errors.Is(err, store.ErrNotFound) }

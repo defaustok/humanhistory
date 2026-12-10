@@ -1431,6 +1431,32 @@ button {
 .card[data-new="true"] {
   animation: card-in var(--t-expand) var(--ease) both;
 }
+.card {
+  scroll-margin-top: 16px;
+}
+/* A briefing link brought the reader here: a 2px ink ring that fades out. */
+.card[data-flash="true"] {
+  box-shadow:
+    var(--shadow-1),
+    0 0 0 2px var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card[data-flash="true"] {
+    animation: card-flash 1800ms var(--ease) forwards;
+  }
+}
+@keyframes card-flash {
+  70% {
+    box-shadow:
+      var(--shadow-1),
+      0 0 0 2px var(--ink);
+  }
+  100% {
+    box-shadow:
+      var(--shadow-1),
+      0 0 0 2px transparent;
+  }
+}
 @keyframes card-in {
   from {
     opacity: 0;
@@ -1519,61 +1545,138 @@ button {
   font-weight: 600;
 }
 
-.card-body {
-  margin-top: 8px;
+.card-bottom {
+  margin: 8px 0 0;
   font-size: 15px;
   line-height: 24px;
-  font-weight: 400;
-  color: var(--ink-2);
-  cursor: pointer;
+  color: var(--ink);
+  text-wrap: pretty;
 }
-.card-body p {
+
+/* Update cards: what is new replaces the bottom line. */
+.card-changed {
+  margin-top: 10px;
+  padding: 10px 12px 12px;
+  border-radius: var(--r-md);
+  background: var(--well);
+}
+.card-changed p {
+  margin: 4px 0 0;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.card-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+/*
+ * Consequence rows: likelihood dot + mono "Likely · weeks" + text in ink. Rows share one grid,
+ * so the labels form a column and the texts start on one line.
+ */
+.next {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.next-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+}
+.next-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 20px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.next-text {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.next-who {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.next[data-size="full"] {
+  gap: 12px 14px;
   margin: 0;
 }
-.card-body p + p {
-  margin-top: 10px;
+.next[data-size="full"] .next-meta {
+  line-height: 24px;
 }
-.card-body[data-expanded="false"] {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
+.next[data-size="full"] .next-text {
+  font-size: 15px;
+  line-height: 24px;
 }
-.card-body[data-expanded="false"] p + p {
-  display: inline;
+
+/* Likelihood: the dot carries the colour, never the text. Unlikely is an empty ring. */
+.dot-likely {
+  background: var(--green);
 }
-.card-body[data-expanded="true"] {
-  color: var(--ink);
-  animation: fade-in var(--t-expand) var(--ease);
+.dot-possible {
+  background: var(--orange);
 }
-@keyframes fade-in {
-  from {
-    opacity: 0.6;
-  }
-}
-.card-more {
-  margin-top: 6px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ink-2);
-  border-radius: 4px;
-  transition: color var(--t-hover) var(--ease);
-}
-.card-more:hover {
-  color: var(--ink);
+.dot-unlikely {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
 }
 
 .card-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 12px;
+  gap: 8px 12px;
   margin-top: 14px;
+}
+.explain-caret {
+  transition: transform var(--t-toggle) var(--ease);
+}
+[aria-expanded="true"] > .explain-caret {
+  transform: rotate(180deg);
+}
+.outlets {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.outlet-icons {
+  display: inline-flex;
+}
+/* Overlapping favicons, each cut out of the card by a 2px ring. */
+.outlet-icons .favicon {
+  box-shadow: 0 0 0 2px var(--raised);
+}
+.outlet-icons .favicon-letter {
+  box-shadow:
+    0 0 0 2px var(--raised),
+    inset 0 0 0 1px var(--hairline);
+}
+.outlet-icons .favicon + .favicon {
+  margin-left: -3px;
 }
 .sources {
   display: flex;
@@ -1647,6 +1750,309 @@ button {
   color: var(--ink);
 }
 
+/* ───────────── explainer ───────────── */
+
+.explainer {
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+  animation: rise-in var(--t-expand) var(--ease);
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.ex-body {
+  display: grid;
+  gap: 22px;
+  animation: soft-in var(--t-toggle) var(--ease);
+}
+@keyframes soft-in {
+  from {
+    opacity: 0;
+  }
+}
+.ex-label {
+  margin: 0 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.ex-section p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.ex-section p + p {
+  margin-top: 10px;
+}
+.ex-changed {
+  padding: 12px 14px 14px;
+  border-radius: var(--r-md);
+  background: var(--well);
+}
+.ex-terms {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.ex-terms div {
+  display: grid;
+  gap: 2px 16px;
+}
+.ex-terms dt {
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.ex-terms dd {
+  margin: 0;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.ex-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ex-list li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.ex-list li::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.ex-section .ex-based {
+  margin-bottom: 8px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.ex-close {
+  justify-self: start;
+  margin-left: -10px;
+}
+.ex-skeleton {
+  display: grid;
+  gap: 10px;
+}
+/* Preparing, deferred and error: one calm line, no spinner wall. */
+.ex-state {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.ex-state-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.ex-state-icon {
+  flex: none;
+  color: var(--orange);
+}
+.ex-state-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.ex-state .btn {
+  margin-top: 8px;
+}
+.ex-state-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+/* An indeterminate 2px track: a short segment glides across while the text is written. */
+.ex-progress {
+  position: relative;
+  display: block;
+  justify-self: stretch;
+  height: 2px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--hairline-strong);
+}
+.ex-progress span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  border-radius: inherit;
+  background: var(--ink-2);
+  animation: progress-glide 1.8s var(--ease) infinite;
+}
+@keyframes progress-glide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+/* ───────────── briefing ───────────── */
+
+.brief {
+  margin: 4px 0 16px;
+  padding: 14px 16px 8px;
+  border-radius: var(--r-lg);
+  background: var(--well);
+  animation: soft-in var(--t-toggle) var(--ease);
+}
+.brief[aria-busy="true"],
+.brief:not(:has(.brief-more)) {
+  padding-bottom: 16px;
+}
+.brief-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.brief-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.brief-interest {
+  color: var(--ink-2);
+}
+.brief-time {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.brief-summary {
+  margin: 8px 0 0;
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 400;
+  font-variation-settings: "opsz" 24;
+  font-size: 20px;
+  line-height: 27px;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.brief .ex-state {
+  margin-top: 12px;
+}
+.forces {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.forces:has(.force-more) {
+  gap: 16px;
+}
+.force-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.force-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.force-count {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.force-more {
+  margin-top: 4px;
+  padding-left: 30px;
+  animation: soft-in var(--t-toggle) var(--ease);
+}
+.force-more p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.force-stories {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.force-story {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.force-link {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--hairline-strong);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--t-hover) var(--ease);
+}
+.force-link:hover {
+  text-decoration-color: currentColor;
+}
+.brief-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px 24px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+  animation: soft-in var(--t-toggle) var(--ease);
+}
+.brief-list .ex-list li {
+  font-size: 13px;
+  line-height: 20px;
+}
+.brief-list .ex-list li::before {
+  top: 8px;
+}
+.brief-more {
+  margin: 6px 0 0 -10px;
+}
+
 /* Menus and dialogs. */
 .menu {
   position: absolute;
@@ -1717,7 +2123,7 @@ button {
 }
 .dialog::backdrop {
   background: rgb(17 17 16 / 0.32);
-  animation: fade-in var(--t-toggle) var(--ease);
+  animation: soft-in var(--t-toggle) var(--ease);
 }
 @keyframes dialog-in {
   from {
@@ -2114,11 +2520,6 @@ label.option {
   z-index: 5;
 }
 
-/* Card body: collapsed paragraphs run on as one clamped block. */
-.card-body[data-expanded="false"] p + p::before {
-  content: " ";
-}
-
 /* Feed extras. */
 .feed-head-actions {
   display: flex;
@@ -2232,6 +2633,85 @@ label.option {
   font-size: 15px;
 }
 
+/* "What happened → why it matters → what comes next": one story in three tiles. */
+.understand-example {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px 10px;
+  max-width: 720px;
+  margin: 0 auto 20px;
+  text-align: center;
+}
+.understand-example .mono {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.understand-headline {
+  font-family: var(--font-serif), Georgia, serif;
+  font-variation-settings: "opsz" 24;
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.understand {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.understand-step {
+  position: relative;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  background: var(--well);
+}
+.understand-step .learn-step {
+  margin-bottom: 20px;
+}
+.understand-text {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+/* A tile is narrow: each consequence's label sits above its text. */
+.understand-step .next {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 8px;
+}
+.understand-step .next-meta {
+  line-height: 16px;
+}
+/* The arrow sits in the 8px gap, centred between two tiles. */
+.understand-arrow {
+  position: absolute;
+  top: 50%;
+  left: -14px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--raised);
+  box-shadow: var(--shadow-1);
+  color: var(--ink-2);
+  transform: translateY(-50%);
+}
+.understand-note {
+  margin: 14px 0 0;
+  text-align: center;
+}
+
 /* ───────────── small screens ───────────── */
 
 /* A selected tile or chip stays raised under the pointer. */
@@ -2270,12 +2750,49 @@ label.option {
   right: 20px;
 }
 
+@media (min-width: 640px) {
+  .ex-terms div {
+    grid-template-columns: minmax(120px, 28%) minmax(0, 1fr);
+  }
+}
+
+/* Narrow cards: each consequence's label sits above its text, the outlet count drops its icons and
+   the briefing summary steps down a size so the first card stays in view. */
+@media (max-width: 479px) {
+  .brief-summary {
+    font-size: 18px;
+    line-height: 25px;
+  }
+  .next {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .next[data-size="full"] {
+    gap: 12px;
+  }
+  .next-meta,
+  .next[data-size="full"] .next-meta {
+    line-height: 16px;
+  }
+  .outlet-icons {
+    display: none;
+  }
+}
+
 @media (max-width: 899px) {
   .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .learn {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .understand {
+    grid-template-columns: 1fr;
+  }
+  .understand-arrow {
+    top: -14px;
+    left: 50%;
+    transform: translateX(-50%) rotate(90deg);
   }
   .app-frame-body {
     grid-template-columns: 1fr;
@@ -2392,10 +2909,8 @@ label.option {
     font-size: 21px;
     line-height: 27px;
   }
-  .actions {
-    width: 100%;
-    justify-content: flex-end;
-    margin-top: -2px;
+  .card {
+    scroll-margin-top: 120px;
   }
   .options {
     grid-template-columns: 1fr;
@@ -2448,6 +2963,11 @@ label.option {
   }
   .sk {
     animation: none;
+  }
+  .ex-progress span {
+    animation: none;
+    transform: none;
+    width: 40%;
   }
   .spinner {
     animation: spin 0.7s linear infinite !important;

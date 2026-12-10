@@ -20,6 +20,8 @@ test.describe("mobile @mobile", () => {
   test("landing fits the screen @mobile", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.locator("#understand").scrollIntoViewIfNeeded();
+    await expect(page.locator("#understand .understand-step")).toHaveCount(3);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     await expectAccessible(page, "mobile landing");

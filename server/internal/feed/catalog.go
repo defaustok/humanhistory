@@ -31,8 +31,7 @@ type Style struct {
 	Key          string `json:"key"`
 	Label        Text   `json:"label"`
 	Description  Text   `json:"description"`
-	Instructions string `json:"-"` // how curation writes in this style (English)
-	Sentences    string `json:"-"` // body length, e.g. "2-3"
+	Instructions string `json:"-"` // how curation writes cards in this style (English)
 }
 
 // Language is a content language.
@@ -81,27 +80,23 @@ var Topics = []Topic{
 var Styles = []Style{
 	{
 		Key: "brief", Label: Text{"Brief", "Коротко"},
-		Description:  Text{"Facts first, 2–3 sentences", "Сначала факты, 2–3 предложения"},
-		Instructions: "Lead with the single most important fact. No background unless essential. Short, dense sentences; numbers and names over adjectives.",
-		Sentences:    "2-3",
+		Description:  Text{"Facts first, the tightest wording", "Сначала факты, без лишних слов"},
+		Instructions: "The tightest wording: one-sentence bottom line that leads with the single most important fact. Numbers and names over adjectives; cut every word that carries no information.",
 	},
 	{
 		Key: "context", Label: Text{"Context", "С контекстом"},
 		Description:  Text{"Background and what it means", "Предыстория и что это значит"},
-		Instructions: "State what happened, then give the background needed to understand it and what it means or what comes next. Calm, explanatory tone.",
-		Sentences:    "3-5",
+		Instructions: "Calm and explanatory: the bottom line says what happened and what it means, using the background the reader needs to place it.",
 	},
 	{
 		Key: "simple", Label: Text{"Simple", "Просто"},
 		Description:  Text{"Plain words, terms explained", "Простыми словами, термины объяснены"},
-		Instructions: "Use plain everyday words and short sentences. Explain every technical term, acronym or institution in a few words. No jargon.",
-		Sentences:    "3-5",
+		Instructions: "Plain everyday words and short sentences, no jargon. If a technical term, acronym or institution is unavoidable, say what it is in a few words.",
 	},
 	{
 		Key: "story", Label: Text{"Story", "История"},
 		Description:  Text{"Narrative, human angle", "Повествование, человеческий взгляд"},
-		Instructions: "Tell it as a short narrative: open with the people or the moment, then the facts, then why it matters. Vivid but strictly factual, no invented details.",
-		Sentences:    "3-5",
+		Instructions: "A human angle: where the material allows, open the bottom line with the people or the moment, then the fact. Vivid but strictly factual, no invented details.",
 	},
 }
 

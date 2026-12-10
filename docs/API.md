@@ -102,26 +102,128 @@ Body: `{"confirm_email":"a@b.c"}` → `204`. It needs a session created within t
 ## Feed
 
 ### `FeedItem`
+A card is built to be understood in about ten seconds: what happened and what it means (`bottom_line`), why it matters to this reader (`for_you`), and what is likely to happen next (`next`). The full explanation is loaded on demand from `GET /v1/feed/{id}/explainer`.
 ```json
 {
   "id": 501,
   "story_id": 88,
   "interest_id": 12,
   "interest_label": "Artificial intelligence",
-  "headline": "…",
-  "body": "3–5 sentences in the user's language and style. Plain text, paragraphs separated by \n\n.",
-  "focus": "Why this matters to you: one sentence.",
+  "headline": "Nvidia's newest chips sell in China for triple the US price",
+  "bottom_line": "US export bans are not stopping Chinese firms from getting top AI chips; they are making them far more expensive, which slows smaller Chinese labs most.",
+  "for_you": "If you follow AI startups: the gap between US and Chinese labs now depends on smuggling costs, not on chip design.",
+  "next": [
+    {"text": "Washington tightens checks on resellers in Singapore and Malaysia", "horizon": "weeks", "likelihood": "likely"},
+    {"text": "China speeds up subsidies for Huawei's own AI chips", "horizon": "months", "likelihood": "possible"}
+  ],
+  "what_changed": null,
+  "explainer": "ready",
   "priority": "top",
   "is_update": false,
   "created_at": "2026-12-10T12:03:00Z",
   "story_updated_at": "2026-12-10T11:58:00Z",
+  "source_count": 7,
   "sources": [{"name": "Kyiv Independent", "url": "https://…", "domain": "kyivindependent.com", "lang": "eng"}],
   "reaction": null,
   "saved": false,
   "seen": false
 }
 ```
-`reaction` is `"like"`, `"dislike"` or `null`. `sources` has 1–4 entries.
+- **Text fields** are plain text in the user's language and style. `headline` is ≤ 12 words. `bottom_line` is 1–2 sentences. `for_you` is one sentence, and may be `""`.
+- **`next`** has 0–2 items, each a consequence:
+  - `text` is ≤ 20 words.
+  - `horizon` is `days`, `weeks`, `months` or `years`.
+  - `likelihood` is `likely`, `possible` or `unlikely`.
+- **`what_changed`** is set only on update cards (`is_update: true`): 1–2 sentences saying what is new since the reader's earlier card and why it matters. Otherwise it is `null`.
+- **`explainer`** is the state of the full explanation:
+  - `ready`: written; the endpoint answers at once (or within seconds while it is translated).
+  - `preparing`: being written; it usually takes 20–60 s.
+  - `pending`: not started; opening the explainer starts it.
+- **Other fields:**
+  - `source_count` is the number of distinct outlets covering the story.
+  - `sources` has 1–4 entries.
+  - `reaction` is `"like"`, `"dislike"` or `null`.
+- **Older cards** (written before 2026-12-11) have `next: []`. Their `bottom_line` and `for_you` carry the old `body` and `focus`.
+
+### `Explainer`
+The full explanation of a story, in the user's language and style.
+```json
+{
+  "item_id": 501,
+  "story_id": 88,
+  "version": 2,
+  "headline": "Nvidia's newest chips sell in China for triple the US price",
+  "what_happened": "2–4 sentences: the facts, attributed where they are claims.",
+  "why_it_matters": "2–4 sentences: the mechanism, i.e. what this changes and for whom, with numbers given a reference point.",
+  "consequences": [
+    {"text": "Smaller Chinese AI labs fall further behind, because they can't pay smuggling prices", "horizon": "months", "likelihood": "likely", "who": "Chinese AI startups"}
+  ],
+  "context": ["Short paragraph of background the reader needs to follow the story."],
+  "terms": [{"term": "Export controls", "plain": "Government rules that ban selling certain goods to certain countries."}],
+  "watch": ["The US Commerce Department's reseller rule, expected before January 20"],
+  "unclear": ["The $2.7M price comes from one reseller quoted by DigiTimes; no other outlet has confirmed it."],
+  "what_changed": null,
+  "sources": [Source],
+  "source_count": 7,
+  "updated_at": "2026-12-10T12:40:00Z"
+}
+```
+**Array sizes:**
+
+| Field | Items |
+|---|---|
+| `consequences` | 2–5 |
+| `context` | 0–3 |
+| `terms` | 0–5 |
+| `watch` | 0–3 |
+| `unclear` | 0–3 |
+| `sources` | 1–6 |
+
+- **`what_changed`** is set when this explainer replaces an earlier version (the story grew).
+- **`version`** increases each time the story is re-explained.
+- **`source_count`** is the story's number of distinct outlets, the same value as `FeedItem.source_count`. `sources` lists only the reports the explainer was written from.
+
+### `GET /v1/feed/{id}/explainer`
+- `200` returns the `Explainer` for the caller's item. It uses the story's newest explainer, localized to the caller's current language and style.
+- `202 {"status":"preparing"}` means it is being written or translated. The first request starts the work. Poll every 3 s.
+- `202 {"status":"deferred"}` means today's budget for deep explanations is used up. The explanation will be written later, so poll no more than once a minute.
+- `404 {"error":"not_found"}` means the item isn't the caller's, or it is hidden.
+- `409 {"error":"onboarding_required"}` means the profile isn't onboarded, as on `GET /v1/feed`.
+
+### `Briefing`
+"Where things stand" for one of the caller's interests. It synthesizes the last 72 hours of stories in that area instead of listing headlines.
+```json
+{
+  "interest_id": 12,
+  "title": "Artificial intelligence",
+  "summary": "1–2 sentences: the state of the area right now.",
+  "forces": [
+    {
+      "title": "Export controls are biting",
+      "explanation": "2–3 sentences: what is driving this and where it is heading.",
+      "trend": "rising",
+      "stories": [{"story_id": 88, "item_id": 501, "headline": "Nvidia's newest chips sell in China for triple the US price"}]
+    }
+  ],
+  "changed": ["What is different from the day before, one sentence each"],
+  "watch": ["Upcoming decisions, dates or numbers that will move this area"],
+  "story_count": 9,
+  "updated_at": "2026-12-10T12:00:00Z"
+}
+```
+- **`forces`** has 3–5 items. Each has a `trend` of `rising`, `steady` or `easing`, and 1–4 `stories`.
+- **Each story** links to the caller's card with `item_id` when the caller has one, and is `null` otherwise. Its `headline` is in the caller's language.
+- **`changed`** and **`watch`** have 0–3 items each.
+
+### `GET /v1/interests/{id}/briefing`
+- `200` returns the `Briefing`. A topic interest shares one briefing with everyone who follows that topic; a custom interest has its own.
+- `202 {"status":"preparing"}` means it is being written or translated. The first request starts the work. Poll every 3 s.
+- `202 {"status":"deferred"}` means today's budget for deep explanations is used up. Poll no more than once a minute.
+- `204` means there isn't enough news in this area yet (fewer than 3 analyzed stories in 72 h). Hide the panel.
+- `404 {"error":"not_found"}` means the interest isn't the caller's.
+- `409 {"error":"onboarding_required"}` means the profile isn't onboarded.
+
+The briefing is refreshed in the background, at most every 3 hours, and only when at least 2 new significant stories have arrived.
 
 ### `GET /v1/feed?interest=<id|all|saved>&before=<cursor>&limit=20`
 `200`:
@@ -155,7 +257,7 @@ Body:
 ```json
 {"events":[{"item_id":501,"kind":"impression"},{"item_id":501,"kind":"open"},{"item_id":501,"kind":"dwell","value_ms":23000},{"item_id":501,"kind":"click","url":"https://…"}]}
 ```
-At most 100 events per call → `204`. `impression` sets `seen_at`, `open` sets `opened_at`, and `dwell` adds to `dwell_ms`.
+At most 100 events per call → `204`. `impression` sets `seen_at`, `open` (the reader opened the explainer) sets `opened_at`, and `dwell` adds to `dwell_ms`.
 
 ### `POST /v1/feed/{id}/feedback`
 Body: `{"reaction":"like"}`, `{"reaction":"dislike","reason":"topic|source|story|country|other"}` or `{"reaction":null}` (undo) → `204`.

@@ -17,11 +17,14 @@ import (
 
 	"github.com/defaustok/humanhistory/server/internal/analyze"
 	"github.com/defaustok/humanhistory/server/internal/api"
+	"github.com/defaustok/humanhistory/server/internal/briefing"
 	"github.com/defaustok/humanhistory/server/internal/config"
+	"github.com/defaustok/humanhistory/server/internal/explain"
 	"github.com/defaustok/humanhistory/server/internal/feed"
 	"github.com/defaustok/humanhistory/server/internal/ingest"
 	"github.com/defaustok/humanhistory/server/internal/jobs"
 	"github.com/defaustok/humanhistory/server/internal/llm"
+	"github.com/defaustok/humanhistory/server/internal/localize"
 	"github.com/defaustok/humanhistory/server/internal/newsapi"
 	"github.com/defaustok/humanhistory/server/internal/notify"
 	"github.com/defaustok/humanhistory/server/internal/profile"
@@ -39,6 +42,10 @@ commands:
   admin analyze-now           analyze pending stories (needs ANTHROPIC_API_KEY)
   admin curate --email X      refresh one user's feed now and print it
   admin feed --email X        print a user's feed
+  admin explain --story N     write a story's next explainer now (Opus) and print it
+  admin brief --scope S       write a briefing now (S = topic:<key> or interest:<id>) and print it
+  admin localize (--story N | --scope S) --lang L [--style S]
+                              write the localized view of the newest explainer or briefing
   admin usage                 Event Registry token balance and AI spend
 
 Without arguments the ROLE environment variable selects the command (api | worker).
@@ -97,6 +104,7 @@ func withStore(ctx context.Context, fn func(config.Config, *store.Store) error) 
 // newDeps wires every component from the config. AI and Event Registry clients stay nil without keys.
 func newDeps(cfg config.Config, st *store.Store, log *slog.Logger) *jobs.Deps {
 	gov := &llm.Governor{Store: st, MonthlyCap: cfg.MonthlyBudgetUSD}
+	deep := &llm.DeepBudget{Store: st, DailyCap: cfg.DeepDailyUSD, Gov: gov}
 	n := &notify.Notifier{Token: cfg.TelegramBotToken, ChatID: cfg.TelegramChatID, Log: log}
 	profiles := &profile.Repo{Pool: st.Pool}
 	budget := &feed.Budget{Store: st, DailyCapUSD: cfg.UserDailyAIUSD, Gov: gov}
@@ -118,6 +126,9 @@ func newDeps(cfg config.Config, st *store.Store, log *slog.Logger) *jobs.Deps {
 		Curator:          &feed.Curator{Store: st, Profiles: profiles, LLM: caller, Model: cfg.CurateModel, Budget: budget, Log: log},
 		Distiller:        &feed.Distiller{Profiles: profiles, LLM: caller, Model: cfg.CurateModel, Budget: budget, Log: log},
 		Resolver:         &feed.Resolver{Profiles: profiles, LLM: caller, Model: cfg.CurateModel, Budget: budget, Log: log},
+		Explainer:        &explain.Writer{Pool: st.Pool, LLM: caller, Model: cfg.ExplainModel, Budget: deep, Log: log},
+		Briefer:          &briefing.Writer{Pool: st.Pool, LLM: caller, Model: cfg.BriefingModel, Budget: deep, Log: log},
+		Localizer:        &localize.Localizer{Pool: st.Pool, LLM: caller, Model: cfg.LocalizeModel, Gov: gov, Log: log},
 		IngestActive:     cfg.IngestActive(),
 		IngestInterval:   cfg.IngestInterval,
 		TargetedInterval: cfg.IngestTargetedInterval,
@@ -134,11 +145,13 @@ func runAPI(ctx context.Context, log *slog.Logger) error {
 			return err
 		}
 		profiles := &profile.Repo{Pool: st.Pool}
+		gov := &llm.Governor{Store: st, MonthlyCap: cfg.MonthlyBudgetUSD}
 		q := &jobs.Queue{
 			Client: rc, Pool: st.Pool, Profiles: profiles,
-			Budget: &feed.Budget{Store: st, DailyCapUSD: cfg.UserDailyAIUSD, Gov: &llm.Governor{Store: st, MonthlyCap: cfg.MonthlyBudgetUSD}},
+			Budget: &feed.Budget{Store: st, DailyCapUSD: cfg.UserDailyAIUSD, Gov: gov},
 		}
-		srv := &http.Server{Handler: api.New(st, q, log).Router(), ReadHeaderTimeout: 10 * time.Second}
+		deep := &llm.DeepBudget{Store: st, DailyCap: cfg.DeepDailyUSD, Gov: gov}
+		srv := &http.Server{Handler: api.New(st, q, deep, gov, log).Router(), ReadHeaderTimeout: 10 * time.Second}
 		ln, err := net.Listen("tcp", ":"+cfg.Port) // dual-stack: Railway's private network is IPv6
 		if err != nil {
 			return err
@@ -174,7 +187,8 @@ func runWorker(ctx context.Context, log *slog.Logger) error {
 			return err
 		}
 		log.Info("worker started", "ingest_active", d.IngestActive, "ingest_interval", cfg.IngestInterval.String(),
-			"analyze_model", cfg.AnalyzeModel, "curate_model", cfg.CurateModel)
+			"analyze_model", cfg.AnalyzeModel, "curate_model", cfg.CurateModel, "explain_model", cfg.ExplainModel,
+			"briefing_model", cfg.BriefingModel, "localize_model", cfg.LocalizeModel, "deep_daily_usd", cfg.DeepDailyUSD)
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()

@@ -2,25 +2,32 @@
 
 import {
   BookmarkSimple,
+  BookOpenText,
+  CaretDown,
   EyeSlash,
   Sparkle,
   Star,
   ThumbsDown,
   ThumbsUp,
 } from "@phosphor-icons/react/dist/ssr";
-import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 
 import { useI18n } from "@/components/I18nProvider";
 import { InterestIcon } from "@/components/InterestIcon";
-import type { DislikeReason, FeedItem, Reaction } from "@/lib/api-types";
-import { faviconUrl, fullDate, paragraphs, timeAgo } from "@/lib/format";
+import type { DislikeReason, Explainer as ExplainerData, FeedItem, Reaction } from "@/lib/api-types";
+import { fullDate, timeAgo } from "@/lib/format";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 
 import { DislikeMenu } from "./DislikeMenu";
+import { Explainer } from "./Explainer";
+import { Favicon } from "./Favicon";
+import { NextRows } from "./NextRows";
 
 export type StoryCardHandlers = {
   onReact: (item: FeedItem, reaction: Reaction, reason?: DislikeReason) => void;
   onSave: (item: FeedItem, saved: boolean) => void;
   onHide: (item: FeedItem) => void;
+  /** The explainer opened or closed. */
   onExpand: (item: FeedItem, expanded: boolean) => void;
   onSourceClick: (item: FeedItem, url: string) => void;
 };
@@ -32,61 +39,34 @@ type Props = {
   now: number;
   handlers: StoryCardHandlers;
   isNew?: boolean;
-  /** The landing page's live preview: sources aren't links. */
+  /** Briefly ring the card (a briefing link brought the reader here). */
+  flash?: boolean;
+  /** A sample card (landing, onboarding): sources aren't links, and only a given `explainer` opens. */
   preview?: boolean;
+  /** A static explainer for a sample card. */
+  explainer?: ExplainerData;
+  defaultOpen?: boolean;
   headingLevel?: 2 | 3;
   articleRef?: React.RefCallback<HTMLElement>;
 };
 
-function Favicon({ domain }: { domain: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
-    return (
-      <span className="favicon favicon-letter" aria-hidden="true">
-        {domain.replace(/^www\./, "").charAt(0)}
-      </span>
-    );
-  }
-  return (
-    // A 14px third-party favicon: next/image would add a round trip through the optimizer for nothing.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      className="favicon"
-      src={faviconUrl(domain)}
-      alt=""
-      width={14}
-      height={14}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-    />
-  );
+/** The DOM id of an item's card: briefing links point at it. */
+export function storyAnchor(id: number): string {
+  return `story-${id}`;
 }
 
-function StoryCardImpl({ item, topicKey, now, handlers, isNew, preview, articleRef, headingLevel = 2 }: Props) {
+function StoryCardImpl({ item, topicKey, now, handlers, isNew, flash, preview, explainer, defaultOpen = false, articleRef, headingLevel = 2 }: Props) {
   const { t, locale } = useI18n();
-  const [expanded, setExpanded] = useState(false);
-  const [clamped, setClamped] = useState(false);
+  const reduced = useReducedMotion();
+  const [open, setOpen] = useState(defaultOpen);
   const [menuOpen, setMenuOpen] = useState(false);
-  const bodyRef = useRef<HTMLDivElement>(null);
   const dislikeRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const id = useId();
   const headlineId = `${id}-h`;
-  const bodyId = `${id}-b`;
-  const parts = paragraphs(item.body);
+  const explainerId = `${id}-x`;
   const Heading = headingLevel === 3 ? "h3" : "h2";
-
-  // "Read more" only when the 3-line clamp actually hides text.
-  useLayoutEffect(() => {
-    const el = bodyRef.current;
-    if (!el || expanded) return;
-    const measure = () => setClamped(el.scrollHeight > el.clientHeight + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [expanded, item.body]);
+  const explainable = !preview || Boolean(explainer);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -99,9 +79,18 @@ function StoryCardImpl({ item, topicKey, now, handlers, isNew, preview, articleR
   }, [menuOpen]);
 
   const toggle = () => {
-    const next = !expanded;
-    setExpanded(next);
+    const next = !open;
+    setOpen(next);
     handlers.onExpand(item, next);
+  };
+
+  // Closing from the end of a long explainer: back to the toggle, which may be off screen by now.
+  const close = () => {
+    setOpen(false);
+    handlers.onExpand(item, false);
+    const button = toggleRef.current;
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
   };
 
   const label = item.interest_label || t("card.general");
@@ -110,13 +99,17 @@ function StoryCardImpl({ item, topicKey, now, handlers, isNew, preview, articleR
   const time = timeAgo(storyTime, now, locale);
   const liked = item.reaction === "like";
   const disliked = item.reaction === "dislike";
+  const changed = item.is_update && item.what_changed ? item.what_changed : null;
+  const outlets = Math.max(item.source_count, item.sources.length);
 
   return (
     <article
       ref={articleRef}
+      id={storyAnchor(item.id)}
       className="card"
       data-id={item.id}
       data-new={isNew ? "true" : undefined}
+      data-flash={flash ? "true" : undefined}
       data-priority={item.priority === "top" ? "top" : undefined}
       aria-labelledby={headlineId}
     >
@@ -152,66 +145,62 @@ function StoryCardImpl({ item, topicKey, now, handlers, isNew, preview, articleR
       </div>
 
       <Heading className="card-headline" id={headlineId}>
-        <button type="button" onClick={toggle} aria-expanded={expanded} aria-controls={bodyId}>
-          {item.headline}
-        </button>
+        {explainable ? (
+          <button type="button" onClick={toggle} aria-expanded={open} aria-controls={open ? explainerId : undefined}>
+            {item.headline}
+          </button>
+        ) : (
+          item.headline
+        )}
       </Heading>
 
-      {item.focus ? (
+      {changed ? (
+        <div className="card-changed">
+          <span className="card-label mono">
+            <span className="dot dot-green" aria-hidden="true" />
+            {t("card.whatChanged")}
+          </span>
+          <p>{changed}</p>
+        </div>
+      ) : (
+        <p className="card-bottom">{item.bottom_line}</p>
+      )}
+
+      {item.for_you ? (
         <p className="card-focus">
           <Sparkle size={14} weight="fill" aria-hidden="true" />
           <span>
-            <strong>{t("card.forYou")}</strong> {item.focus}
+            <strong>{t("card.forYou")}</strong> {item.for_you}
           </span>
         </p>
       ) : null}
 
-      <div
-        ref={bodyRef}
-        id={bodyId}
-        className="card-body"
-        data-expanded={expanded ? "true" : "false"}
-        onClick={expanded ? undefined : toggle}
-      >
-        {parts.map((p, i) => (
-          <p key={i}>{p}</p>
-        ))}
-      </div>
-      {clamped || expanded ? (
-        <button type="button" className="card-more" onClick={toggle} aria-expanded={expanded} aria-controls={bodyId}>
-          {expanded ? t("card.less") : t("card.more")}
-        </button>
-      ) : null}
+      <NextRows items={item.next} label={t("card.next")} />
 
       <div className="card-foot">
-        <ul className="sources" aria-label={t("card.sources")}>
-          {item.sources.slice(0, 4).map((source, index) => (
-            <li key={`${index}-${source.url}`}>
-              {preview ? (
-                // The landing sample names no real outlet, so it shows a letter, not a fetched favicon.
-                <span className="source">
-                  <span className="favicon favicon-letter" aria-hidden="true">
-                    {source.name.charAt(0)}
-                  </span>
-                  <span>{source.name}</span>
-                </span>
-              ) : (
-                <a
-                  className="source"
-                  href={source.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={source.domain}
-                  onClick={() => handlers.onSourceClick(item, source.url)}
-                >
-                  <Favicon domain={source.domain} />
-                  <span>{source.name || source.domain}</span>
-                  <span className="sr-only">({t("card.opensNewTab")})</span>
-                </a>
-              )}
-            </li>
-          ))}
-        </ul>
+        {explainable ? (
+          <button
+            ref={toggleRef}
+            type="button"
+            className="btn btn-secondary btn-sm explain-btn"
+            onClick={toggle}
+            aria-expanded={open}
+            aria-controls={open ? explainerId : undefined}
+          >
+            <BookOpenText size={14} weight="fill" aria-hidden="true" />
+            {t("card.explain")}
+            <CaretDown size={12} weight="bold" className="explain-caret" aria-hidden="true" />
+          </button>
+        ) : null}
+
+        <span className="outlets" title={item.sources.map((s) => s.name || s.domain).join(", ")}>
+          <span className="outlet-icons" aria-hidden="true">
+            {item.sources.slice(0, 3).map((source, index) => (
+              <Favicon key={`${index}-${source.url}`} domain={source.domain} name={source.name} letter={preview} />
+            ))}
+          </span>
+          <span className="mono">{t("card.outlets", { n: outlets })}</span>
+        </span>
 
         <div className="actions" role="group" aria-label={t("card.actions")}>
           <button
@@ -235,7 +224,7 @@ function StoryCardImpl({ item, topicKey, now, handlers, isNew, preview, articleR
             title={t("card.dislike")}
             onClick={() => {
               if (disliked) handlers.onReact(item, null);
-              else setMenuOpen((open) => !open);
+              else setMenuOpen((isOpen) => !isOpen);
             }}
           >
             <ThumbsDown size={16} weight={disliked ? "fill" : "regular"} />
@@ -274,6 +263,17 @@ function StoryCardImpl({ item, topicKey, now, handlers, isNew, preview, articleR
           ) : null}
         </div>
       </div>
+
+      {open ? (
+        <Explainer
+          id={explainerId}
+          item={item}
+          data={explainer}
+          headingLevel={headingLevel === 3 ? 4 : 3}
+          onSourceClick={(url) => handlers.onSourceClick(item, url)}
+          onClose={close}
+        />
+      ) : null}
     </article>
   );
 }

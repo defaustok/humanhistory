@@ -35,6 +35,14 @@ func (s *Store) SpendSince(ctx context.Context, t time.Time) (float64, error) {
 	return v, err
 }
 
+// StageSpendSince sums the recorded spend of some stages since t.
+func (s *Store) StageSpendSince(ctx context.Context, stages []string, t time.Time) (float64, error) {
+	var v float64
+	err := s.Pool.QueryRow(ctx, `SELECT coalesce(sum(cost_usd),0)::float8 FROM llm_calls WHERE stage = ANY($1) AND created_at >= $2`,
+		stages, t).Scan(&v)
+	return v, err
+}
+
 // UserSpendSince sums one user's recorded spend since t.
 func (s *Store) UserSpendSince(ctx context.Context, userID string, t time.Time) (float64, error) {
 	var v float64

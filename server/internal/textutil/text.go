@@ -3,6 +3,8 @@ package textutil
 
 import (
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -159,6 +161,32 @@ func TruncateWords(s string, n int) string {
 		return strings.Join(f, " ")
 	}
 	return strings.Join(f[:n], " ") + " …"
+}
+
+// Squash trims s and collapses every run of whitespace into one space.
+func Squash(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// strayEnd matches junk a model sometimes leaves after a sentence's final period: more periods, or one or two
+// letters with no space ("uncertain.P", "states..").
+var strayEnd = regexp.MustCompile(`\.(\.+|\pL{1,2})$`)
+
+// Sentence squashes s and drops stray characters after its final period.
+func Sentence(s string) string { return strayEnd.ReplaceAllString(Squash(s), ".") }
+
+// CleanList squashes each string, optionally lower-cases it, and keeps the first n distinct non-empty ones.
+// The result is never nil.
+func CleanList(in []string, n int, lower bool) []string {
+	out := []string{}
+	for _, s := range in {
+		s = Squash(s)
+		if lower {
+			s = strings.ToLower(s)
+		}
+		if s != "" && !slices.Contains(out, s) && len(out) < n {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // Overlap returns the number of shared keys between two token sets.

@@ -1,14 +1,18 @@
-import type { DislikeReason, FeedItem, Interest, Profile, StyleKey } from "@/lib/api-types";
+import type { Briefing, BriefingStory, DislikeReason, FeedItem, Interest, Profile, StyleKey } from "@/lib/api-types";
 import type { Caller } from "@/lib/backend-proxy";
 import { CATALOG, LANGUAGE_CODES, STYLE_KEYS, TOPICS, TOPIC_KEYS } from "@/lib/catalog";
+import type { Locale } from "@/lib/i18n";
 
+import { type BriefingCopy, type BriefingRef, BRIEFINGS } from "./briefings";
+import { cardNext, type ExplainableStory, sampleExplainer } from "./explain";
 import { customStoryCopy, type SampleStory, STORIES } from "./stories";
 
 /**
  * An in-memory, stateful stand-in for the Go API (docs/API.md), used when INTERNAL_API_URL
  * is unset. Curation is simulated: a refresh becomes ready `refreshDelayMs` after it is
  * queued and is applied lazily on the user's next request, so there are no timers and the
- * clock can be injected in tests.
+ * clock can be injected in tests. Explainers and briefings answer 202 "preparing" on the first
+ * request and are ready `refreshDelayMs` later.
  */
 
 export type FixtureRequest = { method: string; path: string; search: string; body: unknown; caller: Caller };
@@ -20,6 +24,8 @@ export type FixtureOptions = {
   onDeleteUser?: (userId: string) => Promise<void>;
   /** Override the sample pool (tests). */
   stories?: SampleStory[];
+  /** Override the briefings by topic key (tests). */
+  briefings?: Record<string, Record<Locale, BriefingCopy>>;
 };
 
 type StoredItem = FeedItem & {
@@ -27,9 +33,11 @@ type StoredItem = FeedItem & {
   createdMs: number;
   opened: boolean;
   dwellMs: number;
-  storyKey: string;
+  story: ExplainableStory;
   topics: string[];
   significance: number;
+  /** When a requested explainer finishes "preparing". */
+  explainerReadyAt: number | null;
 };
 
 type UserState = {
@@ -47,6 +55,8 @@ type UserState = {
   likedTopics: Map<string, number>;
   dislikeReasons: DislikeReason[];
   tunes: string[];
+  /** Interest id → when its requested briefing finishes "preparing". */
+  briefingReadyAt: Map<number, number>;
 };
 
 const MIN = 60_000;
@@ -90,12 +100,14 @@ export class FixtureBackend {
   private readonly refreshDelayMs: number;
   private readonly onDeleteUser?: (userId: string) => Promise<void>;
   private readonly stories: SampleStory[];
+  private readonly briefings: Record<string, Record<Locale, BriefingCopy>>;
 
   constructor(options: FixtureOptions = {}) {
     this.now = options.now ?? Date.now;
     this.refreshDelayMs = options.refreshDelayMs ?? 4000;
     this.onDeleteUser = options.onDeleteUser;
     this.stories = options.stories ?? STORIES;
+    this.briefings = options.briefings ?? BRIEFINGS;
   }
 
   async handle(req: FixtureRequest): Promise<FixtureResponse> {
@@ -131,12 +143,18 @@ export class FixtureBackend {
       return error("not_found", 404);
     }
 
+    if (a === "interests" && c === "briefing" && method === "GET") return this.briefing(user, Number(b));
+
     if (a === "feed") {
       if (!b && method === "GET") return this.feed(user, query);
       if (b === "counts" && method === "GET") return this.counts(user, query);
       if (b === "refresh" && method === "POST") return this.refresh(user);
       if (b === "events" && method === "POST") return this.events(user, req.body);
       const id = Number(b);
+      if (Number.isInteger(id) && c === "explainer" && method === "GET") {
+        const item = user.items.find((i) => i.id === id && !i.hidden);
+        return item ? this.explainer(user, item) : error("not_found", 404);
+      }
       if (Number.isInteger(id) && method === "POST") {
         const item = user.items.find((i) => i.id === id);
         if (!item) return error("not_found", 404);
@@ -171,6 +189,7 @@ export class FixtureBackend {
         likedTopics: new Map(),
         dislikeReasons: [],
         tunes: [],
+        briefingReadyAt: new Map(),
       };
       this.users.set(userId, user);
     }
@@ -188,6 +207,19 @@ export class FixtureBackend {
 
   private ru(user: UserState): boolean {
     return user.profile?.language === "ru";
+  }
+
+  /** Fixture copy exists in English and Russian; every other content language reads English. */
+  private lang(user: UserState): Locale {
+    return this.ru(user) ? "ru" : "en";
+  }
+
+  /** One id per story, shared by every user who gets it (custom stories are per interest). */
+  private storyId(key: string): number {
+    const index = this.stories.findIndex((s) => s.key === key);
+    if (index >= 0) return 80 + index;
+    const [, interest, round] = key.split("-").map(Number);
+    return 2000 + (interest ?? 0) * 10 + (round ?? 0);
   }
 
   private sortedInterests(user: UserState): Interest[] {
@@ -400,17 +432,16 @@ export class FixtureBackend {
     const available = scored.length;
     const target = first ? Math.max(Math.min(12, available - 6), Math.min(available, 6)) : Math.min(3, available);
     const picks = scored.slice(0, target);
-    const ru = this.ru(user);
+    const lang = this.lang(user);
     const now = this.now();
     const created: StoredItem[] = [];
 
     picks.forEach(({ story }, index) => {
       user.usedStories.add(story.key);
       const interest = topicInterests.find((i) => story.topics.includes(i.topic_key!));
-      const copy = ru ? story.ru : story.en;
       // A first edition spreads over the last day; a refresh lands now.
       const createdMs = first ? now - index * 97 * MIN - 6 * MIN : now - index * 1000;
-      created.push(this.item(user, story.key, story.topics, interest ?? null, copy, story.sources, createdMs, story.significance));
+      created.push(this.item(story, interest ?? null, lang, createdMs));
     });
 
     for (const interest of user.interests.filter((i) => i.kind === "custom")) {
@@ -418,45 +449,50 @@ export class FixtureBackend {
       if (round >= 2 || (!first && created.length >= 4)) continue;
       user.customRounds.set(interest.id, round + 1);
       const custom = customStoryCopy(interest.label, round);
+      const story: SampleStory = { key: `custom-${interest.id}-${round}`, topics: [], countries: [], significance: 30, ...custom };
       const createdMs = first ? now - (created.length * 97 + 30) * MIN : now - created.length * 1000;
-      created.push(this.item(user, `custom-${interest.id}-${round}`, [], interest, ru ? custom.ru : custom.en, custom.sources, createdMs, 30));
+      created.push(this.item(story, interest, lang, createdMs));
     }
 
     if (created.length) {
-      // The two most significant become top stories; one card in a first edition shows the update badge.
+      // The two most significant become top stories.
       [...created]
         .sort((x, y) => y.significance - x.significance)
         .slice(0, first ? 2 : 1)
         .forEach((item) => (item.priority = "top"));
-      if (first && created.length > 3) created[3]!.is_update = true;
+      // In a first edition, stories with a follow-up arrive as update cards that say what changed.
+      if (first) {
+        for (const item of created) {
+          const update = item.story.update?.[lang];
+          if (!update) continue;
+          item.is_update = true;
+          item.what_changed = update;
+        }
+      }
     }
     user.items.push(...created);
   }
 
-  private item(
-    user: UserState,
-    storyKey: string,
-    topics: string[],
-    interest: Interest | null,
-    copy: { headline: string; body: string; focus: string },
-    sources: FeedItem["sources"],
-    createdMs: number,
-    significance: number,
-  ): StoredItem {
-    const id = this.nextItemId++;
-    const item: StoredItem = {
-      id,
-      story_id: 80 + id,
+  private item(story: SampleStory, interest: Interest | null, lang: Locale, createdMs: number): StoredItem {
+    const copy = story[lang];
+    return {
+      id: this.nextItemId++,
+      story_id: this.storyId(story.key),
       interest_id: interest?.id ?? null,
       interest_label: interest?.label ?? "",
       headline: copy.headline,
-      body: copy.body,
-      focus: copy.focus,
+      bottom_line: copy.bottom_line,
+      for_you: copy.for_you,
+      next: cardNext(copy.next),
+      what_changed: null,
+      explainer: "pending",
       priority: "normal",
       is_update: false,
       created_at: new Date(createdMs).toISOString(),
       story_updated_at: new Date(createdMs - 4 * MIN).toISOString(),
-      sources,
+      // Outlets covering the story: more than the few the card links to.
+      source_count: Math.max(story.sources.length, Math.round(story.significance / 9)),
+      sources: story.sources,
       reaction: null,
       saved: false,
       seen: false,
@@ -464,12 +500,17 @@ export class FixtureBackend {
       createdMs,
       opened: false,
       dwellMs: 0,
-      storyKey,
-      topics,
-      significance,
+      story,
+      topics: story.topics,
+      significance: story.significance,
+      explainerReadyAt: null,
     };
-    void user;
-    return item;
+  }
+
+  /** "preparing" turns "ready" once its simulated writing time has passed. */
+  private explainerStatus(item: StoredItem): FeedItem["explainer"] {
+    if (item.explainer === "preparing" && item.explainerReadyAt !== null && this.now() >= item.explainerReadyAt) item.explainer = "ready";
+    return item.explainer;
   }
 
   private publicItem(item: StoredItem): FeedItem {
@@ -479,16 +520,81 @@ export class FixtureBackend {
       interest_id: item.interest_id,
       interest_label: item.interest_label,
       headline: item.headline,
-      body: item.body,
-      focus: item.focus,
+      bottom_line: item.bottom_line,
+      for_you: item.for_you,
+      next: item.next,
+      what_changed: item.what_changed,
+      explainer: this.explainerStatus(item),
       priority: item.priority,
       is_update: item.is_update,
       created_at: item.created_at,
       story_updated_at: item.story_updated_at,
+      source_count: item.source_count,
       sources: item.sources,
       reaction: item.reaction,
       saved: item.saved,
       seen: item.seen,
+    };
+  }
+
+  // ───────────── explainers & briefings ─────────────
+
+  /** GET /v1/feed/{id}/explainer: the first request starts the writing, later ones poll it. */
+  private explainer(user: UserState, item: StoredItem): FixtureResponse {
+    if (item.explainer === "pending") {
+      item.explainer = "preparing";
+      item.explainerReadyAt = this.now() + this.refreshDelayMs;
+    }
+    if (this.explainerStatus(item) !== "ready") return ok({ status: "preparing" }, 202);
+    // Localized to the reader's current language, like Go.
+    return ok(
+      sampleExplainer(item.story, this.lang(user), {
+        item_id: item.id,
+        story_id: item.story_id,
+        is_update: item.is_update,
+        sources: item.sources,
+        source_count: item.source_count,
+        updated_at: new Date(item.explainerReadyAt ?? item.createdMs).toISOString(),
+      }),
+    );
+  }
+
+  /** GET /v1/interests/{id}/briefing: 204 for areas without enough news, else preparing → ready. */
+  private briefing(user: UserState, id: number): FixtureResponse {
+    const interest = user.interests.find((i) => i.id === id);
+    if (!interest) return error("not_found", 404);
+    const copy = interest.topic_key ? this.briefings[interest.topic_key]?.[this.lang(user)] : undefined;
+    if (!copy) return noContent();
+    let readyAt = user.briefingReadyAt.get(id);
+    if (readyAt === undefined) {
+      readyAt = this.now() + this.refreshDelayMs;
+      user.briefingReadyAt.set(id, readyAt);
+    }
+    if (this.now() < readyAt) return ok({ status: "preparing" }, 202);
+    const forces = copy.forces.map((force) => ({ ...force, stories: force.stories.map((ref) => this.briefingStory(user, ref)) }));
+    const body: Briefing = {
+      interest_id: interest.id,
+      title: interest.label,
+      summary: copy.summary,
+      forces,
+      changed: copy.changed,
+      watch: copy.watch,
+      story_count: new Set(forces.flatMap((f) => f.stories.map((s) => s.story_id))).size,
+      // A shared briefing is written once for the topic, earlier than this reader asked for it.
+      updated_at: new Date(readyAt - 40 * MIN).toISOString(),
+    };
+    return ok(body);
+  }
+
+  /** A cited story links to the reader's card for it when they have one. */
+  private briefingStory(user: UserState, ref: BriefingRef): BriefingStory {
+    if (!("key" in ref)) return { story_id: ref.story_id, item_id: null, headline: ref.headline };
+    const item = user.items.find((i) => i.story.key === ref.key && !i.hidden);
+    const story = this.stories.find((s) => s.key === ref.key);
+    return {
+      story_id: this.storyId(ref.key),
+      item_id: item?.id ?? null,
+      headline: item?.headline ?? story?.[this.lang(user)].headline ?? ref.key,
     };
   }
 

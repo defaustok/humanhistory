@@ -156,6 +156,29 @@ describe("proxyBackendRequest", () => {
     expect(JSON.parse(new TextDecoder().decode(body))).toEqual({ text: "less crypto" });
   });
 
+  it("passes a 202 and its body through for polling", async () => {
+    const d = deps({ forward: vi.fn(async () => Response.json({ status: "deferred" }, { status: 202 })) });
+    const res = await proxyBackendRequest(new Request("https://glyphier.com/api/backend/v1/feed/501/explainer"), ["v1", "feed", "501", "explainer"], d);
+    expect(res.status).toBe(202);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(await res.json()).toEqual({ status: "deferred" });
+    expect(d.forward.mock.calls[0]![0].path).toBe("v1/feed/501/explainer");
+  });
+
+  it("answers a 204 with a null body even when upstream sends bytes", async () => {
+    const d = deps({ forward: vi.fn(async () => new Response(null, { status: 204, headers: { "x-trace": "t" } })) });
+    const res = await proxyBackendRequest(new Request("https://glyphier.com/api/backend/v1/interests/12/briefing"), ["v1", "interests", "12", "briefing"], d);
+    expect(res.status).toBe(204);
+    expect(res.body).toBeNull();
+    expect(res.headers.get("x-trace")).toBe("t");
+
+    // A misbehaving upstream body on 204 is dropped, not streamed.
+    const noisy = { status: 204, headers: new Headers(), body: new Response("oops").body } as unknown as Response;
+    const dropped = await proxyBackendRequest(new Request("https://glyphier.com/api/backend/v1/interests/12/briefing"), ["v1", "interests", "12", "briefing"], deps({ forward: vi.fn(async () => noisy) }));
+    expect(dropped.status).toBe(204);
+    expect(dropped.body).toBeNull();
+  });
+
   it("only proxies /v1 paths", async () => {
     const res = await proxyBackendRequest(new Request("https://glyphier.com/api/backend/healthz"), ["healthz"], deps());
     expect(res.status).toBe(404);

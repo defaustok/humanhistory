@@ -32,8 +32,12 @@ type Config struct {
 	AnthropicAPIKey  string
 	AnalyzeModel     string
 	CurateModel      string
+	ExplainModel     string
+	BriefingModel    string
+	LocalizeModel    string
 	MonthlyBudgetUSD float64
 	UserDailyAIUSD   float64
+	DeepDailyUSD     float64 // daily cap on explain + briefing (Opus) spend
 
 	NewsAPIKey             string
 	IngestEnabled          bool
@@ -54,8 +58,12 @@ func Load() (Config, error) {
 		AnthropicAPIKey:        os.Getenv("ANTHROPIC_API_KEY"),
 		AnalyzeModel:           env("ANALYZE_MODEL", "claude-haiku-5-5"),
 		CurateModel:            env("CURATE_MODEL", "claude-haiku-5-5"),
-		MonthlyBudgetUSD:       envFloat("AI_MONTHLY_BUDGET_USD", 300),
+		ExplainModel:           env("EXPLAIN_MODEL", "claude-opus-5-5"),
+		BriefingModel:          env("BRIEFING_MODEL", "claude-opus-5-5"),
+		LocalizeModel:          env("LOCALIZE_MODEL", "claude-haiku-5-5"),
+		MonthlyBudgetUSD:       envFloat("AI_MONTHLY_BUDGET_USD", 500),
 		UserDailyAIUSD:         envFloat("USER_DAILY_AI_USD", 0.03),
+		DeepDailyUSD:           envFloat("DEEP_DAILY_USD", 12),
 		NewsAPIKey:             strings.TrimSpace(os.Getenv("NEWSAPI_AI_KEY")),
 		IngestEnabled:          envBool("INGEST_ENABLED", false),
 		IngestInterval:         envDuration("INGEST_INTERVAL", 15*time.Minute),

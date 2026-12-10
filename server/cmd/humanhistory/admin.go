@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,10 +13,13 @@ import (
 	"time"
 
 	"github.com/defaustok/humanhistory/server/internal/analyze"
+	"github.com/defaustok/humanhistory/server/internal/briefing"
 	"github.com/defaustok/humanhistory/server/internal/config"
+	"github.com/defaustok/humanhistory/server/internal/explain"
 	"github.com/defaustok/humanhistory/server/internal/feed"
 	"github.com/defaustok/humanhistory/server/internal/jobs"
 	"github.com/defaustok/humanhistory/server/internal/llm"
+	"github.com/defaustok/humanhistory/server/internal/localize"
 	"github.com/defaustok/humanhistory/server/internal/store"
 )
 
@@ -26,6 +31,10 @@ func runAdmin(ctx context.Context, log *slog.Logger, args []string) error {
 	fs := flag.NewFlagSet("admin "+args[0], flag.ExitOnError)
 	email := fs.String("email", "", "user email")
 	limit := fs.Int("limit", 12, "cards to print")
+	storyID := fs.Int64("story", 0, "story id")
+	scope := fs.String("scope", "", "briefing scope: topic:<key> or interest:<id>")
+	lang := fs.String("lang", "", "reader language (ISO 639-1)")
+	style := fs.String("style", "brief", "reader style")
 	_ = fs.Parse(args[1:])
 	return withStore(ctx, func(cfg config.Config, st *store.Store) error {
 		if err := st.Migrate(ctx); err != nil {
@@ -65,6 +74,11 @@ func runAdmin(ctx context.Context, log *slog.Logger, args []string) error {
 				return err
 			}
 			return printFeed(ctx, d, userID, *limit)
+		case "explain", "brief", "localize":
+			if err := cfg.RequireAI(); err != nil {
+				return err
+			}
+			return adminDeep(ctx, d, args[0], *storyID, *scope, localize.Target{Lang: *lang, Style: *style})
 		default:
 			fmt.Fprint(os.Stderr, usage)
 			return nil
@@ -195,6 +209,84 @@ func adminAnalyze(ctx context.Context, d *jobs.Deps) error {
 	return printSpend(ctx, d)
 }
 
+// adminDeep writes an explainer (--story), a briefing (--scope) or a localized view of the newest one (--lang,
+// --style) now, and prints it as JSON with what it cost.
+func adminDeep(ctx context.Context, d *jobs.Deps, cmd string, storyID int64, scope string, t localize.Target) error {
+	start := time.Now()
+	var out any
+	stage := cmd
+	switch {
+	case cmd == "explain" && storyID > 0:
+		s, err := d.Explainer.Explain(ctx, storyID)
+		if err != nil {
+			return err
+		}
+		out = s.Content
+	case cmd == "brief" && scope != "":
+		b, err := d.Briefer.Brief(ctx, scope)
+		if err != nil {
+			return err
+		}
+		out, stage = b.Content, "briefing"
+	case cmd == "localize" && t.Lang != "" && (storyID > 0) != (scope != ""):
+		k, err := newestKey(ctx, d, storyID, scope)
+		if err != nil {
+			return err
+		}
+		k.Target = t
+		if err := d.Localizer.Run(ctx, k, true); err != nil {
+			return err
+		}
+		if out, err = viewOf(ctx, d, k); err != nil {
+			return err
+		}
+	default:
+		return errors.New("usage: admin explain --story N | admin brief --scope S | admin localize (--story N | --scope S) --lang L [--style S]")
+	}
+	b, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		return err
+	}
+	cost, err := d.Store.StageSpendSince(ctx, []string{stage}, start)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s\n%s cost: $%.4f in %s\n", b, stage, cost, time.Since(start).Round(time.Second))
+	return nil
+}
+
+// newestKey names the newest explainer of a story or the newest briefing of a scope.
+func newestKey(ctx context.Context, d *jobs.Deps, storyID int64, scope string) (localize.Key, error) {
+	if storyID > 0 {
+		s, err := explain.Latest(ctx, d.Store.Pool, storyID)
+		if err != nil || s == nil {
+			return localize.Key{}, cmp.Or(err, fmt.Errorf("story %d has no explainer", storyID))
+		}
+		return localize.Key{Kind: localize.KindExplainer, ID: storyID, Version: s.Version}, nil
+	}
+	b, err := briefing.Latest(ctx, d.Store.Pool, scope)
+	if err != nil || b == nil {
+		return localize.Key{}, cmp.Or(err, fmt.Errorf("scope %s has no briefing", scope))
+	}
+	return localize.Key{Kind: localize.KindBriefing, ID: b.ID}, nil
+}
+
+// viewOf reads back the view a key names.
+func viewOf(ctx context.Context, d *jobs.Deps, k localize.Key) (any, error) {
+	if k.Kind == localize.KindExplainer {
+		s, err := explain.Latest(ctx, d.Store.Pool, k.ID)
+		if err != nil {
+			return nil, err
+		}
+		return localize.ExplainerView(ctx, d.Store.Pool, k.ID, k.Version, s.Content, k.Target)
+	}
+	var content feed.Briefing
+	if err := d.Store.Pool.QueryRow(ctx, `SELECT content FROM briefings WHERE id = $1`, k.ID).Scan(&content); err != nil {
+		return nil, err
+	}
+	return localize.BriefingView(ctx, d.Store.Pool, k.ID, content, k.Target)
+}
+
 func printFeed(ctx context.Context, d *jobs.Deps, userID string, limit int) error {
 	p, err := d.Profiles.Get(ctx, userID)
 	if err != nil {
@@ -217,9 +309,17 @@ func printFeed(ctx context.Context, d *jobs.Deps, userID string, limit int) erro
 		if it.Version > 1 {
 			tag = " [update]"
 		}
-		fmt.Printf("%d. [%s · %s]%s %s\n", i+1, it.Priority, label, tag, it.Headline)
-		fmt.Printf("   %s\n", strings.ReplaceAll(it.Body, "\n\n", "\n   "))
-		fmt.Printf("   → %s\n", it.Focus)
+		fmt.Printf("%d. [%s · %s · explainer %s]%s %s\n", i+1, it.Priority, label, it.Explainer, tag, it.Headline)
+		fmt.Printf("   %s\n", it.BottomLine)
+		if it.WhatChanged != "" {
+			fmt.Printf("   changed: %s\n", it.WhatChanged)
+		}
+		if it.ForYou != "" {
+			fmt.Printf("   → %s\n", it.ForYou)
+		}
+		for _, n := range it.Next {
+			fmt.Printf("   next (%s, %s): %s\n", n.Likelihood, n.Horizon, n.Text)
+		}
 		var src []string
 		for _, s := range it.Sources {
 			src = append(src, s.Name+" ("+s.Domain+")")
