@@ -68,15 +68,13 @@ function Steps({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const firstRender = useRef(true);
+  const shownStep = useRef(step);
   const total = draft.topics.length + draft.custom.length;
 
   // Move focus to the new step's heading so screen readers hear where they are.
   useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
-    }
+    if (shownStep.current === step) return;
+    shownStep.current = step;
     headingRef.current?.focus();
     window.scrollTo({ top: 0 });
   }, [step]);

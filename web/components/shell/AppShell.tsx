@@ -1,6 +1,6 @@
 "use client";
 
-import { BookmarkSimple, GearSix, Plus, Tray } from "@phosphor-icons/react/dist/ssr";
+import { BookmarkSimple, GearSix, Plus, House } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { useId } from "react";
 
@@ -43,7 +43,7 @@ function useRows(interests: Interest[], unread: Record<string, number>) {
     {
       filter: "all",
       label: t("feed.forYou"),
-      icon: <Tray size={16} weight="fill" />,
+      icon: <House size={16} weight="fill" />,
       count: unread.all ?? 0,
     },
     { filter: "saved", label: t("feed.saved"), icon: <BookmarkSimple size={16} weight="fill" />, count: 0 },

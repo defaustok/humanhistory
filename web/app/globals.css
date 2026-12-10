@@ -1109,13 +1109,20 @@ button {
   opacity: 0.45;
   cursor: not-allowed;
 }
+/* The check slides in on selection; collapsed, it also cancels the flex gap so padding stays even. */
 .chip-check {
+  display: inline-grid;
+  place-items: center;
   width: 0;
+  margin-left: -6px;
   overflow: hidden;
-  transition: width var(--t-toggle) var(--ease);
+  transition:
+    width var(--t-toggle) var(--ease),
+    margin-left var(--t-toggle) var(--ease);
 }
 .chip[aria-pressed="true"] .chip-check {
-  width: 14px;
+  width: 12px;
+  margin-left: 0;
 }
 .chip-remove {
   display: inline-grid;
@@ -1979,9 +1986,16 @@ button {
 
 /* ───────────── shared bits added with the pages ───────────── */
 
-.main:focus,
-main[tabindex="-1"]:focus {
+/* Programmatic focus targets (skip link, step headings) aren't controls: no ring. */
+[tabindex="-1"]:focus {
   outline: none;
+}
+.side-group,
+.sidebar-foot {
+  grid-template-columns: minmax(0, 1fr);
+}
+.side-row {
+  min-width: 0;
 }
 .app-body {
   min-width: 0;
@@ -2093,6 +2107,11 @@ label.option {
 }
 .center-actions {
   margin-top: 24px;
+}
+
+/* A card with its menu open sits above the next card, which the menu overlaps. */
+.card:has(.menu) {
+  z-index: 5;
 }
 
 /* Card body: collapsed paragraphs run on as one clamped block. */

@@ -50,6 +50,16 @@ export async function api<T = unknown>(
   return { ok: false, status: response.status, error: code };
 }
 
+/** Drops the offline copies of the feed (public/sw.js) so the next person on this device can't read them. */
+export async function clearOfflineCache(): Promise<void> {
+  try {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k.startsWith("glyphier-pages-")).map((k) => caches.delete(k)));
+  } catch {
+    // No Cache API (or blocked): nothing was cached either.
+  }
+}
+
 /**
  * A full page load, on purpose: after sign-in, onboarding, sign-out or deletion the root layout
  * must render again (session, `<html lang>`, UI locale), which a client-side push wouldn't do.

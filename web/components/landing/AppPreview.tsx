@@ -1,6 +1,6 @@
 "use client";
 
-import { Tray } from "@phosphor-icons/react/dist/ssr";
+import { House } from "@phosphor-icons/react/dist/ssr";
 import { useMemo, useState } from "react";
 
 import { StoryCard, type StoryCardHandlers } from "@/components/feed/StoryCard";
@@ -61,7 +61,7 @@ export function AppPreview({ data }: { data: PreviewData }) {
                 <InterestIcon topicKey={current.topic_key} label={current.label} />
               ) : (
                 <span className="glyph glyph-ink" aria-hidden="true">
-                  <Tray size={13} weight="fill" />
+                  <House size={13} weight="fill" />
                 </span>
               )}
               <span className="ui-heading">{title}</span>

@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowClockwise, ArrowUp, BookmarkSimple, Tray } from "@phosphor-icons/react/dist/ssr";
+import { ArrowClockwise, ArrowUp, BookmarkSimple, House } from "@phosphor-icons/react/dist/ssr";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 
 import { useI18n } from "@/components/I18nProvider";
 import { InterestIcon } from "@/components/InterestIcon";
@@ -54,6 +54,24 @@ function useNow(everyMs = 60_000) {
   return now;
 }
 
+function subscribeOnline(cb: () => void) {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
+
+/** False while the browser is offline (the service worker then serves the last saved feed). */
+function useOnline(): boolean {
+  return useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
+}
+
 /** Hidden items wait for the undo window before POST /hide: the API has no unhide. */
 function postHide(id: number, keepalive = false) {
   void api("POST", `feed/${id}/hide`, undefined, { keepalive });
@@ -64,6 +82,7 @@ function Feed({ me, topics, initialUnread }: Props) {
   const toast = useToast();
   const reduced = useReducedMotion();
   const now = useNow();
+  const online = useOnline();
   const searchParams = useSearchParams();
   const [interests, setInterests] = useState(me.interests);
   const filter = parseFilter(searchParams.get("i"), interests);
@@ -245,8 +264,8 @@ function Feed({ me, topics, initialUnread }: Props) {
     }, REFRESH_WATCH_MS);
     return () => {
       window.clearInterval(timer);
-      // The run finished: other views pick up their share of it.
-      if (stateRef.current.filter !== "all") void checkNew();
+      // The run finished: fresh unread counts for the rail, and other views pick up their share.
+      void checkNew();
     };
   }, [state.refreshing, pollHead, checkNew]);
 
@@ -479,7 +498,7 @@ function Feed({ me, topics, initialUnread }: Props) {
   const titleIcon =
     filter === "all" ? (
       <span className="glyph glyph-ink" aria-hidden="true">
-        <Tray size={13} weight="fill" />
+        <House size={13} weight="fill" />
       </span>
     ) : filter === "saved" ? (
       <span className="glyph glyph-ink" aria-hidden="true">
@@ -519,12 +538,18 @@ function Feed({ me, topics, initialUnread }: Props) {
             {titleIcon}
             <div>
               <h1>{title}</h1>
-              <div className="feed-sub">{unread > 0 ? t("feed.unread", { n: unread }) : " "}</div>
+              {unread > 0 ? <div className="feed-sub">{t("feed.unread", { n: unread })}</div> : null}
             </div>
           </div>
           {filter === "saved" ? null : <div className="feed-head-actions">{refreshButton}</div>}
         </header>
 
+        {!online ? (
+          <p className="quiet-note" role="status">
+            <span className="dot dot-orange" aria-hidden="true" />
+            {t("common.offline")}
+          </p>
+        ) : null}
         {limitNote ? (
           <p className="quiet-note" role="status">
             <span className="dot dot-green" aria-hidden="true" />
@@ -570,7 +595,7 @@ function Feed({ me, topics, initialUnread }: Props) {
           <div className="state" role="alert">
             <span className="dot dot-red" aria-hidden="true" />
             <h2>{t("feed.loadError")}</h2>
-            <p>{typeof navigator !== "undefined" && !navigator.onLine ? t("common.offline") : t("common.error")}</p>
+            <p>{online ? t("common.error") : t("common.offline")}</p>
             <button type="button" className="btn btn-primary" onClick={() => void load(filter)}>
               {t("common.retry")}
             </button>

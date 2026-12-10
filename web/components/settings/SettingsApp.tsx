@@ -9,7 +9,7 @@ import { useI18n } from "@/components/I18nProvider";
 import { AppShell } from "@/components/shell/AppShell";
 import { ToastProvider, useToast } from "@/components/Toast";
 import { track } from "@/lib/analytics";
-import { api, redirectToSignIn, reloadTo } from "@/lib/api-client";
+import { api, clearOfflineCache, redirectToSignIn, reloadTo } from "@/lib/api-client";
 import type { Catalog, Me, Profile, StyleKey } from "@/lib/api-types";
 import { authClient } from "@/lib/auth-client";
 import { countryList } from "@/lib/onboarding-data";
@@ -215,7 +215,7 @@ function SignOutButton() {
       disabled={busy}
       onClick={async () => {
         setBusy(true);
-        await authClient.signOut().catch(() => undefined);
+        await Promise.all([authClient.signOut().catch(() => undefined), clearOfflineCache()]);
         track("signout");
         reloadTo("/");
       }}
@@ -246,7 +246,7 @@ function DeleteAccount({ email }: { email: string }) {
     const result = await api("DELETE", "me", { confirm_email: confirm.trim() });
     if (result.ok) {
       track("account_delete");
-      await authClient.signOut().catch(() => undefined);
+      await Promise.all([authClient.signOut().catch(() => undefined), clearOfflineCache()]);
       reloadTo("/");
       return;
     }
