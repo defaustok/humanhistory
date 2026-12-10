@@ -1,10 +1,7 @@
 import type { NextConfig } from "next";
 
-// Cache Components is intentionally OFF. Railway builds cannot reach the private
-// Go API, and fixture mode derives "today" from the clock, which Cache Components
-// treats as synchronous I/O during prerendering. Pages render on request and are
-// cached with fetch tags (lib/api.ts). The worker invalidates those tags through
-// /api/revalidate.
+// Every app page is personal and renders on request (session cookie, profile locale), so Cache
+// Components stays off. The build never talks to the Go API or the database.
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   turbopack: {

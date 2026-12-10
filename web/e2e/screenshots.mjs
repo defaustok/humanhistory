@@ -1,186 +1,137 @@
-// Takes the reference screenshots (docs/screenshots/) from a running server and
-// checks that the page is completely still at rest.
-// Usage: node e2e/screenshots.mjs [baseURL] [outDir]
-import { mkdir, writeFile } from "node:fs/promises";
+// Re-takes docs/screenshots/ from a running server in fixture mode with the dev mailbox open
+// (the same environment as playwright.config.ts). Usage:
+//   node e2e/screenshots.mjs [baseURL]        default http://localhost:3100
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { chromium, devices } from "@playwright/test";
+import { chromium, request } from "@playwright/test";
 
-const base = process.argv[2] ?? "http://localhost:3100";
-const out = process.argv[3] ?? "docs/screenshots";
-await mkdir(out, { recursive: true });
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const base = (process.argv[2] ?? "http://localhost:3100").replace(/\/+$/, "");
+const out = path.join(root, "docs/screenshots");
 
-const { days } = await (await fetch(`${base}/api/index`)).json();
-const latest = days[days.length - 1].date;
-const pad = (n) => String(n).padStart(2, "0");
+const VIEWPORTS = {
+  phone: { width: 375, height: 812, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
+  tablet: { width: 768, height: 1024, deviceScaleFactor: 1 },
+  laptop: { width: 1280, height: 800, deviceScaleFactor: 1 },
+  desktop: { width: 1440, height: 900, deviceScaleFactor: 1 },
+  iphone: { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
+};
+
+const ip = () => `10.${(Math.random() * 250) | 0}.${(Math.random() * 250) | 0}.${(Math.random() * 250) | 0}`;
+
+/** A signed-in API context for a fresh invited address; optionally onboarded. */
+async function user(tag, profile) {
+  const email = `${tag}-${Date.now()}@e2e.glyphier.test`;
+  const api = await request.newContext({ baseURL: base, extraHTTPHeaders: { origin: base, "x-real-ip": ip() } });
+  const ok = async (res) => {
+    if (!res.ok()) throw new Error(`${res.url()} → ${res.status()} ${await res.text()}`);
+    return res;
+  };
+  await ok(await api.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } }));
+  const { code } = await (await ok(await api.get(`/api/dev/last-code?email=${encodeURIComponent(email)}`))).json();
+  await ok(await api.post("/api/auth/sign-in/email-otp", { data: { email, otp: code } }));
+  if (profile) {
+    await ok(await api.put("/api/backend/v1/me/profile", { data: { language: profile.language, country: profile.country, style: "context" } }));
+    for (const topic_key of profile.topics) await ok(await api.post("/api/backend/v1/me/interests", { data: { kind: "topic", topic_key } }));
+    for (const label of profile.custom ?? []) await ok(await api.post("/api/backend/v1/me/interests", { data: { kind: "custom", label } }));
+    await ok(await api.put("/api/backend/v1/me/profile", { data: { onboarded: true } }));
+    // Open the feed once so the first edition is curated before the browser looks.
+    await api.get("/api/backend/v1/feed?interest=all&limit=1");
+    for (let i = 0; i < 40; i++) {
+      const page = await (await api.get("/api/backend/v1/feed?interest=all&limit=1")).json();
+      if (page.items.length && !page.refreshing) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  const state = await api.storageState();
+  await api.dispose();
+  return { email, state };
+}
 
 const browser = await chromium.launch();
-const viewports = [
-  { name: "desktop-1440x900", context: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 } },
-  { name: "mobile-390x844", context: { ...devices["iPhone 13"], viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 } },
-];
 
-/** Load a page and wait until the first-load intro has finished and the fonts are in. */
-async function open(page, url) {
-  await page.goto(url);
-  await page.waitForSelector('html[data-intro="done"]', { timeout: 15000 });
+async function shoot(name, { viewport, theme, state, locale = "en-US", fullPage = false }, act) {
+  const context = await browser.newContext({
+    ...VIEWPORTS[viewport],
+    viewport: { width: VIEWPORTS[viewport].width, height: VIEWPORTS[viewport].height },
+    colorScheme: theme,
+    reducedMotion: "reduce",
+    locale,
+    storageState: state,
+    serviceWorkers: "block",
+  });
+  const page = await context.newPage();
+  await act(page);
+  if (!VIEWPORTS[viewport].hasTouch) await page.mouse.move(0, 0); // no stray hover state in the shot
   await page.evaluate(() => document.fonts.ready);
-}
-
-let still = true;
-for (const vp of viewports) {
-  for (const scheme of ["light", "dark"]) {
-    const ctx = await browser.newContext({ ...vp.context, colorScheme: scheme });
-    const page = await ctx.newPage();
-    await open(page, `${base}/${latest}`);
-    await page.waitForTimeout(600);
-    const a = await page.screenshot({ path: `${out}/${vp.name}-${scheme}.png` });
-    await page.waitForTimeout(1200);
-    const b = await page.screenshot();
-    const same = Buffer.compare(a, b) === 0;
-    still &&= same;
-    console.log(`${vp.name}-${scheme}: still at rest = ${same}`);
-
-    const dial = await page.getByTestId("dial").boundingBox();
-    if (scheme === "light") {
-      // The dial, magnified: hairlines should land on whole device pixels.
-      const w = Math.min(520, dial.width);
-      await page.screenshot({
-        path: `${out}/${vp.name}-dial-detail.png`,
-        clip: { x: dial.x + dial.width / 2 - w / 2, y: dial.y, width: w, height: dial.height },
-      });
-      if (vp.name.startsWith("desktop")) {
-        // Keyboard focus: a window drawn around the nib and the selected day.
-        await page.getByTestId("dial").focus();
-        await page.keyboard.press("Shift");
-        await page.waitForTimeout(200);
-        await page.screenshot({
-          path: `${out}/${vp.name}-dial-focus.png`,
-          clip: { x: dial.x + dial.width / 2 - 160, y: dial.y, width: 320, height: dial.height },
-        });
-        await page.evaluate(() => document.activeElement?.blur());
-        // Hover readout over a tick left of the nib.
-        await page.mouse.move(dial.x + dial.width / 2 - 190, dial.y + 92);
-        await page.waitForTimeout(600);
-        await page.screenshot({
-          path: `${out}/${vp.name}-hover-readout.png`,
-          clip: { x: dial.x, y: dial.y - 24, width: dial.width, height: dial.height + 24 },
-        });
-        await page.mouse.move(8, 8);
-        await page.waitForTimeout(400);
-        // Reading progress: the selected tick thickens as the essay is read.
-        await page.evaluate(() => window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * 0.6));
-        await page.waitForTimeout(500);
-        await page.screenshot({ path: `${out}/${vp.name}-reading.png` });
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await page.waitForTimeout(300);
-      }
-      // The About drawer.
-      await page.click(".about-trigger");
-      await page.waitForTimeout(1100);
-      await page.screenshot({ path: `${out}/${vp.name}-about.png` });
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(500);
-      // Not-found keeps the dial.
-      await open(page, `${base}/2001-01-01`);
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: `${out}/${vp.name}-not-found.png` });
-    } else if (vp.name.startsWith("desktop")) {
-      await page.click(".about-trigger");
-      await page.waitForTimeout(1100);
-      await page.screenshot({ path: `${out}/${vp.name}-about-dark.png` });
-    }
-    await ctx.close();
-  }
-}
-
-// Filmstrip of the first-load intro, on a controlled clock so frames are evenly spaced (100 ms apart).
-{
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-  const page = await ctx.newPage();
-  await page.clock.install();
-  await page.goto(`${base}/${latest}`);
-  await page.waitForSelector('html[data-intro="running"]', { timeout: 15000 });
-  const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + 1);
-  for (let f = 0; f <= 13; f++) {
-    await page.screenshot({ path: `${out}/intro-${pad(f)}.png` });
-    await page.clock.runFor(100);
-  }
-  await page.clock.resume();
-  await ctx.close();
-}
-
-// Filmstrip of a slow drag across a month boundary: date heading, readout, labels and detent.
-{
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-  const page = await ctx.newPage();
-  const first = days.findIndex((d, i) => i > 3 && d.date.endsWith("-01"));
-  const start = days[Math.min(days.length - 1, first + 3)];
-  await open(page, `${base}/${start.date}`);
   await page.waitForTimeout(400);
-  const dial = await page.getByTestId("dial").boundingBox();
-  const x = dial.x + dial.width / 2;
-  const y = dial.y + 96;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  // One day is 32 px at the rim: drag right ~6.5 days, pulling earlier days under the nib.
-  for (let f = 0; f < 10; f++) {
-    await page.mouse.move(x + 6 + f * 21, y, { steps: 3 });
-    await page.waitForTimeout(90);
-    await page.screenshot({ path: `${out}/scrub-${pad(f)}.png` });
-  }
-  await page.waitForTimeout(250);
-  await page.mouse.up();
-  await page.waitForTimeout(1600);
-  await page.screenshot({ path: `${out}/scrub-${pad(10)}.png` });
-  await ctx.close();
+  const { width, height } = VIEWPORTS[viewport];
+  const file = `${name}-${width}x${height}-${theme}.png`;
+  await page.screenshot({ path: path.join(out, file), fullPage });
+  console.log(`  ${file}`);
+  await context.close();
 }
 
-// Filmstrip of a day change one step back in time: the old day lifts away, the new title and
-// standfirst descend into place line by line (direction-aware), the score counts.
-{
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-  const page = await ctx.newPage();
-  await open(page, `${base}/${latest}`);
-  await page.waitForTimeout(400);
-  await page.getByTestId("dial").focus();
-  await page.keyboard.press("ArrowLeft");
-  for (let f = 0; f < 10; f++) {
-    await page.screenshot({ path: `${out}/change-${pad(f)}.png`, clip: { x: 320, y: 0, width: 800, height: 700 } });
-    await page.waitForTimeout(60);
-  }
-  await ctx.close();
-}
+const goto = (url) => async (page) => {
+  await page.goto(`${base}${url}`, { waitUntil: "networkidle" });
+};
 
-// Filmstrips of the date rolling across a month boundary (keyboard) and a year change.
-{
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-  const page = await ctx.newPage();
-  const i = days.findIndex((d) => d.date.endsWith("-01") && d.date.slice(5, 7) !== days[0].date.slice(5, 7));
-  // A young chronicle may not cross a month yet; then only the year strip is taken.
-  const strips = [
-    i > 0 && { name: "roll-month", url: `${base}/${days[i - 1].date}`, key: "ArrowRight" },
-    { name: "roll-year", url: `${base}/2001-01-01`, key: "Home" },
-  ].filter(Boolean);
-  for (const s of strips) {
-    await open(page, s.url);
-    await page.waitForTimeout(400);
-    await page.getByTestId("dial").focus();
-    const box = await page.locator(".date-heading").boundingBox();
-    const clip = { x: box.x - 40, y: box.y - 10, width: box.width + 80, height: box.height + 20 };
-    await page.keyboard.press(s.key);
-    for (let f = 0; f < 6; f++) {
-      await page.screenshot({ path: `${out}/${s.name}-${f}.png`, clip });
-      await page.waitForTimeout(40);
-    }
-  }
-  await ctx.close();
-}
+const feed = (url = "/feed") => async (page) => {
+  await page.goto(`${base}${url}`);
+  await page.locator("article.card").first().waitFor({ timeout: 20_000 });
+  await page.waitForLoadState("networkidle");
+};
 
-// Open Graph image.
-const og = await fetch(`${base}/${latest}/opengraph-image`);
-await writeFile(`${out}/og-image.png`, Buffer.from(await og.arrayBuffer()));
+const onboardingTo = (step) => async (page) => {
+  await page.goto(`${base}/onboarding`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  for (const name of ["Artificial intelligence", "Science", "Space", "Travel"]) await page.getByRole("button", { name, exact: true }).click();
+  await page.getByLabel("Add your own").fill("Kyiv startups");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  if (step === 4) {
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByText("Context", { exact: true }).click();
+  }
+};
+
+const menuOpen = async (page) => {
+  await feed()(page);
+  const card = page.locator("article.card").first();
+  await card.getByRole("button", { name: "Read more" }).click();
+  await card.getByRole("button", { name: "Dislike", exact: true }).click();
+  await page.getByRole("menu").waitFor();
+};
+
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+
+console.log("users…");
+const reader = await user("shots", { language: "en", country: "DE", topics: ["ai", "science", "space", "travel", "markets"], custom: ["Kyiv startups"] });
+const ruReader = await user("shots-ru", { language: "ru", country: "UA", topics: ["ai", "science", "travel"] });
+const newcomer = await user("shots-new");
+
+console.log("screens…");
+for (const theme of ["light", "dark"]) {
+  for (const viewport of ["phone", "tablet", "laptop"]) {
+    await shoot("landing", { viewport, theme }, goto("/"));
+    await shoot("feed", { viewport, theme, state: reader.state }, feed());
+  }
+  for (const viewport of ["phone", "laptop"]) {
+    await shoot("signin", { viewport, theme }, goto("/signin"));
+    await shoot("onboarding-interests", { viewport, theme, state: newcomer.state }, onboardingTo(3));
+    await shoot("onboarding-style", { viewport, theme, state: newcomer.state }, onboardingTo(4));
+    await shoot("feed-card-menu", { viewport, theme, state: reader.state }, menuOpen);
+    await shoot("settings", { viewport, theme, state: reader.state }, goto("/settings"));
+  }
+}
+await shoot("landing-full", { viewport: "laptop", theme: "light", fullPage: true }, goto("/"));
+await shoot("feed", { viewport: "desktop", theme: "light", state: reader.state }, feed());
+await shoot("feed", { viewport: "iphone", theme: "light", state: reader.state }, feed());
+await shoot("ru-landing", { viewport: "laptop", theme: "light", locale: "ru-RU" }, goto("/"));
+await shoot("ru-feed", { viewport: "iphone", theme: "light", state: ruReader.state, locale: "ru-RU" }, feed());
 
 await browser.close();
-console.log(`saved to ${out}; still at rest everywhere = ${still}`);
-if (!still) process.exitCode = 1;
+console.log(`done → ${path.relative(process.cwd(), out)}`);
