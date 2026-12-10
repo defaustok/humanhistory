@@ -185,7 +185,7 @@ function ExplainerView({
       ) : null}
       {e.sources.length ? (
         <Section label={t("explainer.sources")} level={level} className="ex-sources">
-          <p className="ex-based mono">{t("explainer.basedOn", { n: e.sources.length })}</p>
+          <p className="ex-based mono">{t("explainer.basedOn", { n: e.source_count || e.sources.length })}</p>
           <ul className="sources">
             {e.sources.map((source, index) => (
               <li key={`${index}-${source.url}`}>

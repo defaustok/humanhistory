@@ -95,6 +95,8 @@ export type Explainer = {
   /** Set when this explainer replaces an earlier version. */
   what_changed: string | null;
   sources: Source[];
+  /** The story's distinct outlets, as on the card; `sources` lists only the reports it was written from. */
+  source_count: number;
   updated_at: string;
 };
 

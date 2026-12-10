@@ -32,7 +32,7 @@ function explainerCopy(story: ExplainableStory, lang: Locale): ExplainerCopy {
 export function sampleExplainer(
   story: ExplainableStory,
   lang: Locale,
-  meta: { item_id: number; story_id: number; is_update: boolean; sources: Source[]; updated_at: string },
+  meta: { item_id: number; story_id: number; is_update: boolean; sources: Source[]; source_count: number; updated_at: string },
 ): Explainer {
   const deep = explainerCopy(story, lang);
   const whatChanged = meta.is_update ? (deep.what_changed ?? story.update?.[lang] ?? null) : null;
@@ -44,6 +44,7 @@ export function sampleExplainer(
     ...deep,
     what_changed: whatChanged,
     sources: meta.sources.slice(0, 6),
+    source_count: meta.source_count,
     updated_at: meta.updated_at,
   };
 }

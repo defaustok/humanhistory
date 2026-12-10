@@ -553,6 +553,7 @@ export class FixtureBackend {
         story_id: item.story_id,
         is_update: item.is_update,
         sources: item.sources,
+        source_count: item.source_count,
         updated_at: new Date(item.explainerReadyAt ?? item.createdMs).toISOString(),
       }),
     );

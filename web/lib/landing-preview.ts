@@ -84,6 +84,7 @@ export function buildPreview(locale: Locale, now: number): PreviewData {
       story_id: id,
       is_update: item.is_update,
       sources: item.sources,
+      source_count: item.source_count,
       updated_at: created,
     });
     return item;
