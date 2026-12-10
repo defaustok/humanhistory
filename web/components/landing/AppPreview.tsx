@@ -12,8 +12,8 @@ import { BRAND_DOMAIN } from "@/lib/brand";
 import type { PreviewData } from "@/lib/landing-preview";
 
 /**
- * The landing page's framed app: the real sidebar and story cards on sample data. Rows filter,
- * cards expand and react, nothing leaves the page.
+ * The landing page's framed app: the real sidebar and story cards on sample data, the first card's
+ * explainer open. Rows filter, explainers open and close, cards react, nothing leaves the page.
  */
 export function AppPreview({ data }: { data: PreviewData }) {
   const { t } = useI18n();
@@ -75,6 +75,8 @@ export function AppPreview({ data }: { data: PreviewData }) {
                   now={data.now}
                   handlers={handlers}
                   preview
+                  explainer={data.explainers[item.id]}
+                  defaultOpen={item.id === data.openId}
                   headingLevel={3}
                 />
               ))
