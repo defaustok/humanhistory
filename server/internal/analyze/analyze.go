@@ -297,11 +297,12 @@ func (a *Analyzer) analyzeChunk(ctx context.Context, sys string, chunk []Input) 
 	if err == nil {
 		return Parse(resp, chunk), 1, nil
 	}
-	if !errors.Is(err, llm.ErrRefused) && !errors.Is(err, llm.ErrTruncated) || len(chunk) == 1 {
-		if errors.Is(err, llm.ErrRefused) {
-			return map[int64]Output{}, 1, nil
-		}
+	if !errors.Is(err, llm.ErrRefused) && !errors.Is(err, llm.ErrTruncated) {
 		return nil, 1, err
+	}
+	if len(chunk) == 1 {
+		a.Log.Warn("analysis declined for story", "story_id", chunk[0].ID, "err", err)
+		return map[int64]Output{}, 1, nil // the caller parks it
 	}
 	calls := 1
 	out := map[int64]Output{}
