@@ -48,7 +48,7 @@ test.describe("understanding", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const explainer = card.locator(".explainer");
     await expect(explainer).toHaveAttribute("id", (await toggle.getAttribute("aria-controls"))!);
-    await expect(explainer.getByText("Preparing the full explanation…")).toBeVisible();
+    await expect(explainer.locator(".ex-state-title")).toHaveText("Preparing the full explanation…");
 
     for (const name of SECTIONS) await expect(explainer.getByRole("heading", { name, exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(explainer.getByText(/^Based on \d+ reports?$/)).toBeVisible();
@@ -128,7 +128,7 @@ test.describe("understanding", () => {
     await expect(card.locator(".next-meta").first()).toHaveText(/^(Вероятно|Возможно|Маловероятно) · (дни|недели|месяцы|годы)$/);
     await expect(card.locator(".outlets")).toContainText(/^\d+ издани(е|я|й)$/);
     await card.getByRole("button", { name: "Разбор", exact: true }).click();
-    await expect(card.getByText("Готовим подробный разбор…")).toBeVisible();
+    await expect(card.locator(".ex-state-title")).toHaveText("Готовим подробный разбор…");
     for (const name of ["Что произошло", "Почему это важно", "Что может произойти дальше", "Термины", "Что пока неясно"]) {
       await expect(card.getByRole("heading", { name, exact: true })).toBeVisible({ timeout: 15_000 });
     }
