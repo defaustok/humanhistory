@@ -19,5 +19,5 @@ Writing (each pick):
 
 Fields:
 - `story_id`: the candidate's id.
-- `interest_id`: the id of the reader's interest this story belongs to, or null when it matches none (general news).
+- `interest_id`: the id of the reader's interest this story belongs to, or 0 when it matches none (general news). A candidate's `matches_interest` is a hint, not a rule.
 - `priority`: `top` for at most 3 stories the reader really should not miss, `normal` for the rest.
