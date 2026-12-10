@@ -72,7 +72,7 @@ func TestBriefTopicAndCustomScopes(t *testing.T) {
 	addStory(t, st, "Chip export rules tightened", []string{"ai"}, nil, 80, 50*time.Hour)
 	addStory(t, st, "Lab releases model", []string{"ai"}, nil, 50, time.Hour)
 	addStory(t, st, "AI coupon deals", []string{"ai"}, nil, 10, time.Hour) // trivial
-	addStory(t, st, "Old AI news", []string{"ai"}, nil, 90, 80*time.Hour) // outside the window
+	addStory(t, st, "Old AI news", []string{"ai"}, nil, 90, 80*time.Hour)  // outside the window
 	addStory(t, st, "Football final", []string{"sports"}, nil, 90, time.Hour)
 
 	if _, err := w.Brief(ctx, "topic:ai"); !errors.Is(err, ErrTooFew) || f.calls != 0 {
