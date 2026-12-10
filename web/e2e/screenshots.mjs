@@ -1,6 +1,7 @@
 // Re-takes docs/screenshots/ from a running server in fixture mode with the dev mailbox open
 // (the same environment as playwright.config.ts). Usage:
-//   node e2e/screenshots.mjs [baseURL]        default http://localhost:3100
+//   node e2e/screenshots.mjs [baseURL] [outDir]     defaults http://localhost:3100, docs/screenshots
+// SHOTS=feed-explainer,feed-briefing takes only the named scenes.
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +10,8 @@ import { chromium, request } from "@playwright/test";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const base = (process.argv[2] ?? "http://localhost:3100").replace(/\/+$/, "");
-const out = path.join(root, "docs/screenshots");
+const out = path.resolve(process.argv[3] ?? path.join(root, "docs/screenshots"));
+const only = process.env.SHOTS ? new Set(process.env.SHOTS.split(",")) : null;
 
 const VIEWPORTS = {
   phone: { width: 375, height: 812, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
@@ -53,6 +55,7 @@ async function user(tag, profile) {
 const browser = await chromium.launch();
 
 async function shoot(name, { viewport, theme, state, locale = "en-US", fullPage = false }, act) {
+  if (only && !only.has(name)) return;
   const context = await browser.newContext({
     ...VIEWPORTS[viewport],
     viewport: { width: VIEWPORTS[viewport].width, height: VIEWPORTS[viewport].height },
@@ -100,12 +103,34 @@ const onboardingTo = (step) => async (page) => {
 const menuOpen = async (page) => {
   await feed()(page);
   const card = page.locator("article.card").first();
-  await card.getByRole("button", { name: "Read more" }).click();
   await card.getByRole("button", { name: "Dislike", exact: true }).click();
   await page.getByRole("menu").waitFor();
 };
 
-await rm(out, { recursive: true, force: true });
+/** A card's explainer, open and written, scrolled to the top of the view. */
+const explainerOpen = (headline) => async (page) => {
+  await feed()(page);
+  const card = page.locator("article.card", { hasText: headline });
+  await card.locator(".card-foot .explain-btn").click();
+  await card.locator(".ex-body").waitFor({ timeout: 20_000 });
+  await card.evaluate((el) => el.scrollIntoView({ block: "start" }));
+};
+
+/** An interest tab's briefing, compact or with "More" open. */
+const briefing = (label, more = false) => async (page) => {
+  await feed()(page);
+  await page.locator(`.sidebar a:has-text("${label}"), .chipbar a:has-text("${label}")`).first().click();
+  await page.locator(".brief-summary").waitFor({ timeout: 20_000 });
+  if (more) await page.locator(".brief-more").click();
+};
+
+const landingAt = (selector) => async (page) => {
+  await goto("/")(page);
+  await page.locator(selector).evaluate((el) => el.scrollIntoView({ block: "start" }));
+};
+
+// A filtered run adds to the folder; a full run starts it over.
+if (!only) await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
 console.log("users…");
@@ -127,11 +152,24 @@ for (const theme of ["light", "dark"]) {
     await shoot("settings", { viewport, theme, state: reader.state }, goto("/settings"));
   }
 }
+for (const theme of ["light", "dark"]) {
+  await shoot("feed-explainer", { viewport: "desktop", theme, state: reader.state }, explainerOpen("EU finalises"));
+  await shoot("feed-explainer", { viewport: "phone", theme, state: reader.state }, explainerOpen("EU finalises"));
+  await shoot("feed-update", { viewport: "laptop", theme, state: reader.state }, explainerOpen("Black Sea"));
+  await shoot("feed-briefing", { viewport: "laptop", theme, state: reader.state }, briefing("Artificial intelligence"));
+  await shoot("feed-briefing-more", { viewport: "laptop", theme, state: reader.state, fullPage: true }, briefing("Artificial intelligence", true));
+  await shoot("feed-briefing", { viewport: "phone", theme, state: reader.state }, briefing("Science"));
+  await shoot("landing-preview", { viewport: "laptop", theme }, landingAt(".lp-frame-wrap"));
+  await shoot("landing-understand", { viewport: "laptop", theme }, landingAt("#understand"));
+  await shoot("landing-understand", { viewport: "phone", theme }, landingAt("#understand"));
+}
 await shoot("landing-full", { viewport: "laptop", theme: "light", fullPage: true }, goto("/"));
 await shoot("feed", { viewport: "desktop", theme: "light", state: reader.state }, feed());
 await shoot("feed", { viewport: "iphone", theme: "light", state: reader.state }, feed());
 await shoot("ru-landing", { viewport: "laptop", theme: "light", locale: "ru-RU" }, goto("/"));
 await shoot("ru-feed", { viewport: "iphone", theme: "light", state: ruReader.state, locale: "ru-RU" }, feed());
+await shoot("ru-feed-explainer", { viewport: "laptop", theme: "light", state: ruReader.state, locale: "ru-RU" }, explainerOpen("ЕС утвердил"));
+await shoot("ru-feed-briefing", { viewport: "laptop", theme: "light", state: ruReader.state, locale: "ru-RU" }, briefing("Искусственный интеллект", true));
 
 await browser.close();
 console.log(`done → ${path.relative(process.cwd(), out)}`);

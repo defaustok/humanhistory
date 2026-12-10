@@ -64,14 +64,6 @@ test.describe("feed", () => {
     await expect.poll(async () => (await backend(page, "GET", "feed?interest=all&limit=50")).body.items.some((i: { headline: string }) => i.headline === hiddenTitle)).toBe(false);
   });
 
-  test("expanding a card reveals the whole body", async ({ page }) => {
-    await readyFeed(page, { tag: "expand" });
-    const card = page.locator("article.card").first();
-    await card.getByRole("button", { name: "Read more" }).click();
-    await expect(card.locator(".card-body")).toHaveAttribute("data-expanded", "true");
-    await expect(card.getByRole("button", { name: "Show less" })).toBeVisible();
-  });
-
   test("refresh curates, and new stories wait behind the pill", async ({ page }) => {
     await readyFeed(page, { tag: "pill" });
     const before = await page.locator("article.card").count();
