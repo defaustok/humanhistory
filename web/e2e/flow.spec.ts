@@ -50,7 +50,7 @@ test.describe("sign-in and onboarding", () => {
     await next.click();
 
     // 4. Style, with a live preview that changes with the choice
-    const preview = page.locator(".style-preview .card-body");
+    const preview = page.locator(".style-preview .card-bottom");
     const brief = await preview.innerText();
     await page.getByText("Story", { exact: true }).click();
     await expect(preview).not.toHaveText(brief);

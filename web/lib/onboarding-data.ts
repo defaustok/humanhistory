@@ -1,4 +1,4 @@
-import type { FeedItem, StyleKey } from "./api-types";
+import type { FeedItem, NextStep, StyleKey } from "./api-types";
 import type { Locale } from "./i18n";
 
 /** ISO 3166-1 alpha-2 codes; names come from Intl.DisplayNames in the UI language. */
@@ -35,36 +35,38 @@ export function countryList(locale: string): CountryOption[] {
     .sort((a, b) => collator.compare(a.label, b.label));
 }
 
-type StyleSample = { headline: string; focus: string; bodies: Record<StyleKey, string> };
+type StyleSample = { headline: string; forYou: string; next: NextStep[]; bottomLines: Record<StyleKey, string> };
 
 /** One story written four ways: the live preview on the style step. */
 const SAMPLES: Record<Locale, StyleSample> = {
   en: {
     headline: "New night trains link Berlin, Vienna and Rome",
-    focus: "You follow travel: overnight rail is becoming a real alternative to short flights in Europe.",
-    bodies: {
-      brief:
-        "A nightly Berlin–Rome sleeper via Munich starts this weekend, plus three trains a week from Vienna to Venice. Cabins with a private shower start at €129.",
+    forYou: "Overnight rail is becoming a real alternative to short flights in Europe.",
+    next: [
+      { text: "More operators add sleeper routes for next winter", horizon: "months", likelihood: "likely" },
+      { text: "Airlines trim some short Berlin–Rome flights", horizon: "years", likelihood: "possible" },
+    ],
+    bottomLines: {
+      brief: "A nightly Berlin–Rome sleeper via Munich starts this weekend, plus three trains a week from Vienna to Venice. Cabins with a shower start at €129.",
       context:
-        "A nightly Berlin–Rome sleeper via Munich starts this weekend. It is the longest addition yet to a network that has grown every winter since 2021, as operators court travellers who would otherwise take short flights.\n\nDemand on existing routes is up 18% on last year.",
-      simple:
-        "From this weekend you can take a train that leaves Berlin in the evening and reaches Rome the next morning. You sleep on board in a small cabin; ones with their own shower cost from €129.\n\nThere are also new trains from Vienna to Venice three times a week.",
-      story:
-        "At 18:40 on Saturday the first sleeper to Rome will pull out of Berlin's main station, carrying passengers who will wake up somewhere past Florence.\n\nFor the operators behind it, the route is a bet that people will trade a two-hour flight for a night on the rails. So far, the bookings say they will.",
+        "A nightly Berlin–Rome sleeper starts this weekend: the longest addition yet to a network that has grown every winter since 2021, as rail courts people who would otherwise fly.",
+      simple: "From this weekend you can board a train in Berlin in the evening, sleep in a small cabin and wake up in Rome.",
+      story: "At 18:40 on Saturday the first sleeper to Rome pulls out of Berlin, carrying passengers who will wake up somewhere past Florence.",
     },
   },
   ru: {
     headline: "Новые ночные поезда свяжут Берлин, Вену и Рим",
-    focus: "Вы следите за путешествиями: ночные поезда становятся реальной альтернативой коротким перелётам в Европе.",
-    bodies: {
-      brief:
-        "С этих выходных ежедневно курсирует ночной поезд Берлин — Рим через Мюнхен, а из Вены в Венецию — три рейса в неделю. Купе с душем — от €129.",
+    forYou: "Ночные поезда становятся реальной альтернативой коротким перелётам по Европе.",
+    next: [
+      { text: "Другие перевозчики добавят ночные маршруты к следующей зиме", horizon: "months", likelihood: "likely" },
+      { text: "Авиакомпании сократят часть коротких рейсов Берлин — Рим", horizon: "years", likelihood: "possible" },
+    ],
+    bottomLines: {
+      brief: "С этих выходных ежедневно ходит ночной поезд Берлин — Рим через Мюнхен, а из Вены в Венецию — три рейса в неделю. Купе с душем — от €129.",
       context:
-        "С этих выходных ежедневно курсирует ночной поезд Берлин — Рим через Мюнхен. Это самое длинное направление в сети, которая растёт каждую зиму с 2021 года: перевозчики переманивают тех, кто иначе полетел бы самолётом.\n\nСпрос на существующих маршрутах вырос на 18% за год.",
-      simple:
-        "С этих выходных можно сесть на поезд вечером в Берлине и утром быть в Риме. Ночью вы спите в небольшом купе; купе с собственным душем стоят от €129.\n\nЕщё появились поезда из Вены в Венецию — три раза в неделю.",
-      story:
-        "В субботу в 18:40 первый ночной поезд на Рим отойдёт от главного вокзала Берлина, и пассажиры проснутся где-то за Флоренцией.\n\nДля перевозчиков этот маршрут — ставка на то, что люди променяют двухчасовой перелёт на ночь в поезде. Судя по продажам билетов, ставка срабатывает.",
+        "С этих выходных ежедневно ходит ночной поезд Берлин — Рим. Это самое длинное направление в сети, которая растёт каждую зиму с 2021 года: железная дорога переманивает тех, кто иначе полетел бы.",
+      simple: "С этих выходных можно вечером сесть на поезд в Берлине, выспаться в небольшом купе и проснуться в Риме.",
+      story: "В субботу в 18:40 первый ночной поезд на Рим отойдёт от главного вокзала Берлина, и пассажиры проснутся где-то за Флоренцией.",
     },
   },
 };
@@ -78,12 +80,16 @@ export function styleSample(locale: Locale, style: StyleKey, label: string, now:
     interest_id: 1,
     interest_label: label,
     headline: sample.headline,
-    body: sample.bodies[style],
-    focus: sample.focus,
+    bottom_line: sample.bottomLines[style],
+    for_you: sample.forYou,
+    next: sample.next,
+    what_changed: null,
+    explainer: "ready",
     priority: "normal",
     is_update: false,
     created_at: created,
     story_updated_at: created,
+    source_count: 4,
     sources: [
       { name: "Euronews", url: "https://www.euronews.com/travel", domain: "euronews.com", lang: "eng" },
       { name: "Deutsche Welle", url: "https://www.dw.com/en/travel", domain: "dw.com", lang: "eng" },

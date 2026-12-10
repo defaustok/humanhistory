@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { Brand } from "@/components/BrandMark";
+import { NextRows } from "@/components/feed/NextRows";
 import { InterestIcon } from "@/components/InterestIcon";
 import { AppPreview } from "@/components/landing/AppPreview";
 import { BRAND } from "@/lib/brand";
@@ -26,6 +27,8 @@ export default async function Home() {
   const t = translator(locale);
   const now = getRequestTime();
   const preview = buildPreview(locale, now);
+  // The three-step section explains the same story the preview opens.
+  const example = preview.explainers[preview.openId]!;
   const year = new Date(now).getFullYear();
   // ALLOWED_EMAILS=* opens sign-up: the page stops talking about invites.
   const open = isSignupOpen(process.env.ALLOWED_EMAILS);
@@ -37,6 +40,7 @@ export default async function Home() {
           <Brand />
         </Link>
         <nav className="lp-nav-links" aria-label={t("landing.nav.label")}>
+          <a href="#understand">{t("landing.nav.understand")}</a>
           <a href="#how">{t("landing.nav.how")}</a>
           <a href="#learn">{t("landing.nav.learn")}</a>
         </nav>
@@ -61,7 +65,7 @@ export default async function Home() {
             <Link href="/signin" className="btn btn-primary">
               {t(open ? "landing.cta.open" : "landing.cta")}
             </Link>
-            <a href="#learn" className="btn btn-secondary">
+            <a href="#understand" className="btn btn-secondary">
               {t("landing.secondary")}
             </a>
           </div>
@@ -76,6 +80,43 @@ export default async function Home() {
           <AppPreview data={preview} />
           <p className="caption lp-frame-caption">{t("landing.preview.caption")}</p>
         </div>
+
+        <section className="lp-section lp-block" id="understand" aria-labelledby="understand-title">
+          <div className="lp-block-head">
+            <h2 className="display display-sm" id="understand-title">
+              {t("landing.understand.title1")} <span className="tone-2">{t("landing.understand.title2")}</span>
+            </h2>
+            <p className="lede">{t("landing.understand.lede")}</p>
+          </div>
+          <p className="understand-example">
+            <span className="mono">{t("landing.understand.example")}</span>
+            <span className="understand-headline">{example.headline}</span>
+          </p>
+          <ol className="understand">
+            <li className="understand-step">
+              <span className="learn-step mono">01</span>
+              <h3 className="tile-title">{t("landing.understand.1")}</h3>
+              <p className="understand-text">{example.what_happened}</p>
+            </li>
+            <li className="understand-step">
+              <span className="understand-arrow" aria-hidden="true">
+                <ArrowRight size={12} weight="bold" />
+              </span>
+              <span className="learn-step mono">02</span>
+              <h3 className="tile-title">{t("landing.understand.2")}</h3>
+              <p className="understand-text">{example.why_it_matters}</p>
+            </li>
+            <li className="understand-step">
+              <span className="understand-arrow" aria-hidden="true">
+                <ArrowRight size={12} weight="bold" />
+              </span>
+              <span className="learn-step mono">03</span>
+              <h3 className="tile-title">{t("landing.understand.3")}</h3>
+              <NextRows items={example.consequences.slice(0, 3)} />
+            </li>
+          </ol>
+          <p className="caption understand-note">{t("landing.understand.note")}</p>
+        </section>
 
         <section className="lp-section lp-block" id="how" aria-labelledby="how-title">
           <div className="lp-block-head">
@@ -121,12 +162,20 @@ export default async function Home() {
                     <span className="mini-bar" style={{ width: "38%" }} />
                   </div>
                   <p className="mini-headline">{preview.items[0]?.headline}</p>
+                  <span className="mini-bar" style={{ width: "94%" }} />
+                  <span className="mini-bar" style={{ width: "70%" }} />
                   <div className="mini-row mini-focus">
                     <Sparkle size={12} weight="fill" color="var(--pink)" />
                     <span className="mini-bar" style={{ width: "80%" }} />
                   </div>
-                  <span className="mini-bar" style={{ width: "94%" }} />
-                  <span className="mini-bar" style={{ width: "70%" }} />
+                  <div className="mini-row">
+                    <span className="dot dot-likely" />
+                    <span className="mini-bar" style={{ width: "72%" }} />
+                  </div>
+                  <div className="mini-row">
+                    <span className="dot dot-possible" />
+                    <span className="mini-bar" style={{ width: "56%" }} />
+                  </div>
                 </div>
               </div>
               <h3 className="tile-title">{t("landing.how.3.title")}</h3>

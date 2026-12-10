@@ -64,7 +64,8 @@ Accents are for small filled icons, dots and tag backgrounds at ~12% alpha. Neve
   - Two-tone serif hero, then 15px `--muted` subtext of at most 2 lines.
   - Primary CTA: black button, white text, 13px/500, height 34px. Secondary: `--btn-2`.
   - A one-line meta row in 12px `--muted`.
-  - A large framed preview of the real app UI (window chrome with three 10px dots `#FF5F57/#FEBC2E/#28C840`, sidebar plus feed), built from components, not a screenshot.
+  - A large framed preview of the real app UI (window chrome with three 10px dots `#FF5F57/#FEBC2E/#28C840`, sidebar plus feed), built from components, not a screenshot. The first card's explainer is open.
+  - "What happened → why it matters → what comes next": the preview's story in three `--well` tiles (mono step number, 13px/500 title, 13/20 `--ink-2` text; the third tile shows real consequence rows). A 20px `--raised` circle with an arrow sits centred in each 8px gap (pointing down when the tiles stack below 900px).
   - A 3-column grid of `--well` tiles. Each has a small UI illustration on top and a 13px/500 title with a 12px `--muted` description at the bottom left.
   - A "how it learns" section, a final CTA, and a footer with small column links.
   - Sections stack in a single column with a centered measure (max 980px; text blocks ≤ 560px), generous vertical rhythm (96–128px between sections), and no page-level card frames.
@@ -74,14 +75,61 @@ Accents are for small filled icons, dots and tag backgrounds at ~12% alpha. Neve
   - The active row is a `--raised` pill with `--shadow-1`. Group labels are 11px/600 uppercase-free `--muted`. "+ Add interest" sits at the end.
   - The feed column is centered, max 680px, on `--bg`. Cards are `--raised` with `--shadow-1` and `--r-lg`, with a 12px gap.
   - On mobile (<640px), the sidebar becomes a horizontal chip scroller under a compact header, cards go full-width minus 16px gutters, and the bottom has safe-area padding for the PWA.
-- **Feed card anatomy:**
-  - Meta row: interest tag (tinted icon square plus 12px label), dot, Geist Mono time, plus a green "Updated" dot when `is_update` is set.
-  - Serif headline.
-  - The focus line ("For you: …") in 13px/500 `--ink` with a 2px accent bar or a small filled sparkle icon.
-  - 15px body.
-  - Source chips: favicon 14px plus domain, `--well`, `--r-sm`.
-  - Action row of 28px icon buttons (like, dislike with a reason menu, save, hide), quiet until hover.
-  - The expanded state reveals the full body. A collapsed card clamps to 3 lines.
+- **Feed card anatomy** (collapsed, understood in about ten seconds):
+  - Meta row: interest tag (tinted icon square plus 12px label), dot, Geist Mono time, plus a green "Update" dot when `is_update` is set and a "Top story" star on the right.
+  - Serif headline. It is also a toggle for the explainer.
+  - The bottom line (`bottom_line`): 15/24 `--ink`, the full 1–2 sentences, never clamped.
+  - On update cards, a "What changed" block replaces the bottom line: `--well`, `--r-md`, padding 10/12/12px; a green dot plus an 11px Geist Mono `--muted` label, then 15/24 `--ink` text.
+  - The "For you" line in 13px/500 `--ink` with a small filled pink sparkle. Hidden when `for_you` is empty.
+  - 0–2 consequence rows (see below), 12px below.
+  - Foot row, 14px below, wrapping as needed:
+    - **Explain**: the primary affordance, a `--btn-2` small button (28px) with a filled 14px `BookOpenText`, the label, and a 12px caret that turns 180° (200ms) when open.
+    - The outlet count: up to three overlapping 14px favicons (each cut out by a 2px `--raised` ring, -3px overlap) and "7 outlets" in 11px Geist Mono `--muted`. Under 480px only the count shows.
+    - Action row of 28px icon buttons (like, dislike with a reason menu, save, hide), quiet until hover, pushed right.
+  - The expanded state is the explainer, below the foot row.
+
+## Understanding components
+
+### Likelihood dot (the rule)
+
+Every consequence carries a 6px dot for its likelihood: **green** (`--green`) = likely, **orange** (`--orange`) = possible, an **empty 1.5px `--muted` ring** = unlikely. The dot is the only coloured part. The label ("Likely · weeks") and the text stay `--muted` and `--ink`, so colour never carries the meaning alone and no text takes an accent.
+
+### Consequence row
+
+- Anatomy: dot, then an 11px Geist Mono `--muted` label "{Likelihood} · {horizon}" (RU "Вероятно · недели"), then the text.
+- The rows of one list share a grid (`max-content | 1fr`, gaps 6px × 12px), so labels form a column and texts start on one line.
+- Card size: 13/20 `--ink` text. Explainer size ("full"): 15/24 text, 12px row gap, and a "who" line under the text: 12/18 `--muted`, "Affects: Chinese AI startups".
+- Under 480px, and in narrow tiles, the label sits above its text.
+
+### Explainer (`components/feed/Explainer.tsx`)
+
+- Expands inline in the card, under the foot row: 14px margin, 16px padding-top, 1px `--hairline` divider. It enters with a 300ms opacity and 4px rise; content that arrives later crossfades in over 200ms.
+- Sections in this order, each only when non-empty, 22px apart: What changed (on a `--well` `--r-md` block, update cards only, and skipped when it repeats the card's block word for word) · What happened · Why it matters · What could happen next (full consequence rows) · Background you need · Terms · What to watch · What's still unclear · Sources.
+- Section labels: 11/16 Geist Mono `--muted`, sentence case, 6px above the text. They are headings one level below the card headline.
+- Text: 15/24 `--ink`, `text-wrap: pretty`, 10px between paragraphs.
+- Terms: a definition list. The term is 15/24 at 500 `--ink`; the plain definition is 15/24 `--ink-2`. They sit side by side (term column `minmax(120px, 28%)`) at 640px and up, stacked below.
+- Watch and unclear: plain lists with a 4px `--muted` round marker, 16px indent.
+- Sources: "Based on N reports" in 11px Geist Mono `--muted`, then the usual source chips (14px favicon plus name, `--well`, `--r-sm`), opening in a new tab.
+- A ghost "Close explanation" button with a caret ends it. It returns focus to the Explain button and scrolls it into view.
+- States:
+  - Loading: four shimmer bars on `--well`.
+  - Preparing (202, polled every 3 s for up to 2 min): a 2px `--hairline-strong` track with a 30% `--ink-2` segment gliding across (1.8s; static under reduced motion), "Preparing the full explanation…" in 13/20 at 500 `--ink`, and a 12/18 `--muted` hint "It usually takes under a minute."
+  - Deferred (202 `deferred`, polled every 60 s): a filled orange 14px clock, "The full explanation will be ready later today." and the hint.
+  - Error or still preparing after 2 min: a red dot, the message, and a small secondary "Try again" button.
+- Accessibility: the Explain button and the headline are `aria-expanded` disclosures with `aria-controls` pointing at the region while it is open. Focus stays on the button when opening. A visually hidden polite status announces "Preparing…" and then "Explanation ready". Opening sends the `open` event once per card.
+
+### Briefing panel (`components/feed/BriefingPanel.tsx`)
+
+- At the top of an interest tab (not All, not Saved), above the list: `--well`, `--r-lg`, padding 14/16px, 16px below it. It fades in over 200ms.
+- Head: "Where things stand · {interest}" in 13/20 at 500 (`--ink`, the interest in `--ink-2`), and on the right "updated 40m ago" in 11px Geist Mono `--muted`.
+- Summary: Source Serif 4 at 20/27 (18/25 under 480px), weight 400, `opsz` 24, `--ink`: the area's headline.
+- Forces (3–5), 8px apart when compact: a 20px trend glyph square (filled `TrendUp` on orange = rising, `Minus` on ink = steady, `TrendDown` on green = easing, tinted like interest icons; the trend's name is visually hidden text), the title in 13/20 at 500 `--ink`, and the number of stories in 11px Geist Mono `--muted` on the right.
+- Compact by default: the summary and the force titles. A ghost "More" button with a caret (`aria-expanded`) opens:
+  - each force's explanation (13/20 `--ink-2`) and its stories, indented 30px to the title, with forces 16px apart;
+  - stories the reader has a card for in this list are links (`--ink`, hairline underline): they scroll the card to the top, ring it with a 2px `--ink` ring that fades over 1.8s, and move focus to its headline. Other stories are 12/18 `--muted` text;
+  - "Changed" and "Watch next": two columns (one under 480px) under a hairline, with mono labels and marker lists at 13/20.
+- States: loading and 204 render nothing (no flash before a hidden panel). Preparing shows the head and the progress track with "Putting together where things stand…". Deferred shows the clock line. An error shows a red dot, a quiet message and a "Try again" text button. A 404 hides the panel.
+- A settled briefing (or 204) is reused for 5 minutes in the session, so switching tabs doesn't refetch it.
 - **Onboarding:**
   - A centered single column at most 520px, with a step indicator built from four 2px bars.
   - Options are `--well` tiles that turn `--raised` with `--shadow-1` and a 1.5px `--ink` ring when selected.
@@ -117,3 +165,5 @@ Long headlines wrap (no truncation in cards; clamp only in the sidebar with an e
 - [ ] Reduced-motion run: no transforms or slides.
 - [ ] 375px, 768px and 1280px screenshots, light and dark: no horizontal scroll, and the sidebar becomes chips under 640px.
 - [ ] RU locale: Cyrillic renders in all three families (no fallback serif).
+- [ ] An open explainer and an expanded briefing at 375px: no horizontal scroll, labels above consequence texts.
+- [ ] Likelihood dots: colour only on the dot; "unlikely" is an empty ring.
