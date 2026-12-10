@@ -278,15 +278,17 @@ func (in *Ingester) Save(ctx context.Context, rows []Row) (SaveResult, error) {
 	b := &pgx.Batch{}
 	for _, r := range rows {
 		b.Queue(`
-			INSERT INTO articles (uri, url, title, body, lang, source_uri, source_title, source_rank, published_at, collected_at, event_uri, concepts, categories)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,nullif($11,''),$12,$13)
+			INSERT INTO articles (uri, url, title, body, lang, source_uri, source_title, source_rank, published_at, collected_at, event_uri,
+			  concepts, categories, source_country)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,nullif($11,''),$12,$13,$14)
 			ON CONFLICT (uri) DO UPDATE SET
-			  event_uri   = coalesce(EXCLUDED.event_uri, articles.event_uri),
-			  source_rank = coalesce(EXCLUDED.source_rank, articles.source_rank),
-			  title       = EXCLUDED.title,
-			  body        = CASE WHEN articles.body = '' THEN EXCLUDED.body ELSE articles.body END`,
+			  event_uri      = coalesce(EXCLUDED.event_uri, articles.event_uri),
+			  source_rank    = coalesce(EXCLUDED.source_rank, articles.source_rank),
+			  source_country = CASE WHEN EXCLUDED.source_country = '' THEN articles.source_country ELSE EXCLUDED.source_country END,
+			  title          = EXCLUDED.title,
+			  body           = CASE WHEN articles.body = '' THEN EXCLUDED.body ELSE articles.body END`,
 			r.URI, r.URL, r.Title, r.Body, r.Lang, r.SourceURI, r.SourceTitle, r.SourceRank, r.PublishedAt, r.CollectedAt,
-			r.EventURI, r.Concepts, r.Categories)
+			r.EventURI, r.Concepts, r.Categories, r.SourceCountry)
 	}
 	if err := tx.SendBatch(ctx, b).Close(); err != nil {
 		return res, fmt.Errorf("upsert articles: %w", err)

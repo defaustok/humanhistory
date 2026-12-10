@@ -8,6 +8,7 @@ type Analysis struct {
 	Summary  string   `json:"summary"`
 	Facts    []string `json:"facts"`
 	NewFacts []string `json:"new_facts,omitempty"` // facts new since the previous analysis (re-analysis only)
-	Why      string   `json:"why"`
-	Kind     string   `json:"kind"` // news | update | analysis | feature
+	Why      string   `json:"why"`            // 1–2 sentences: the mechanism
+	Next     []Next   `json:"next,omitempty"` // 0–2 likely consequences
+	Kind     string   `json:"kind"`           // news | update | analysis | feature
 }
