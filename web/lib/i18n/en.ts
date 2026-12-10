@@ -66,13 +66,13 @@ export const en = {
 
   // sign in
   "signin.title": "Sign in to Glyphier",
-  "signin.subtitle": "Enter your email and we'll send you a 6-digit code.",
+  "signin.subtitle": "Enter your email and we'll send you a 6‑digit code.",
   "signin.email": "Email",
   "signin.emailPlaceholder": "you@example.com",
   "signin.sendCode": "Send code",
   "signin.sending": "Sending…",
   "signin.codeTitle": "Check your email",
-  "signin.codeSubtitle": "We sent a 6-digit code to {email}. It expires in 10 minutes.",
+  "signin.codeSubtitle": "We sent a 6‑digit code to {email}. It expires in 10 minutes.",
   "signin.codeLabel": "Sign-in code",
   "signin.digit": "Digit {n} of 6",
   "signin.verify": "Sign in",

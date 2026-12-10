@@ -2234,6 +2234,42 @@ label.option {
 
 /* ───────────── small screens ───────────── */
 
+/* A selected tile or chip stays raised under the pointer. */
+.option[aria-checked="true"]:hover,
+.option[aria-pressed="true"]:hover,
+.option:has(input:checked):hover,
+.chip[aria-pressed="true"]:hover,
+.chip[aria-current="page"]:hover,
+.chip[aria-checked="true"]:hover {
+  background: var(--raised);
+}
+
+/* Ghost buttons at the edge of a column line up with its text, not with their padding. */
+.onb-footer > .btn-ghost:first-child {
+  margin-left: -14px;
+}
+.feed-head > .btn-ghost.btn-sm:last-child,
+.center-top > .btn-ghost.btn-sm:last-child {
+  margin-right: -10px;
+}
+
+/* The dislike menu opens upward when the viewport has no room below the card. */
+.menu[data-placement="top"] {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform-origin: bottom right;
+}
+
+/* The profile save status sits in the panel's corner, so it doesn't reserve an empty row. */
+.panel {
+  position: relative;
+}
+.panel > .stack > .save-state {
+  position: absolute;
+  top: 22px;
+  right: 20px;
+}
+
 @media (max-width: 899px) {
   .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2369,6 +2405,17 @@ label.option {
   }
   .panel {
     padding: 16px 14px;
+  }
+  .panel > .stack > .save-state {
+    top: 18px;
+    right: 14px;
+  }
+  .lp-meta {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .lp-meta li + li::before {
+    content: none;
   }
   .field-grid {
     grid-template-columns: 1fr;

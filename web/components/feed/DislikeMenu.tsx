@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 
 import { useI18n } from "@/components/I18nProvider";
 import type { DislikeReason } from "@/lib/api-types";
@@ -20,8 +20,17 @@ export function DislikeMenu({ onPick, onClose }: { onPick: (reason: DislikeReaso
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
-  useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+  // Before paint: open upward when the viewport has no room below but does above, then focus the first reason.
+  useLayoutEffect(() => {
+    const menu = ref.current;
+    if (!menu) return;
+    const box = menu.getBoundingClientRect();
+    const anchorTop = menu.parentElement?.getBoundingClientRect().top ?? 0;
+    const gap = 8;
+    if (box.bottom > window.innerHeight - gap && anchorTop - 6 - box.height > gap) {
+      menu.dataset.placement = "top";
+    }
+    menu.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
   }, []);
 
   const onKeyDown = (event: React.KeyboardEvent) => {

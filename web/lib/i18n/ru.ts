@@ -166,7 +166,7 @@ export const ru: Partial<Record<MessageKey, Message>> = {
 
   "tune.title": "Настройте ленту",
   "tune.label": "Напишите Glyphier, чего хотите больше или меньше",
-  "tune.placeholder": "Больше ИИ-стартапов, меньше крипты…",
+  "tune.placeholder": "Больше про ИИ, меньше крипты…",
   "tune.submit": "Отправить",
   "tune.sent": "Понятно. Это отразится в следующем выпуске.",
 
