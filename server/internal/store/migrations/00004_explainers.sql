@@ -72,6 +72,11 @@ ALTER TABLE feed_items
   ALTER COLUMN body SET DEFAULT '';
 UPDATE feed_items SET bottom_line = body, for_you = focus;
 
+-- Re-triage the last two days once, so candidate stories carry the new `next` consequences. A zero count makes
+-- them pending; it cannot fire the fallback update rule, which needs analyzed_article_count >= 2 × the card's basis.
+UPDATE stories SET analyzed_article_count = 0
+WHERE analysis IS NOT NULL AND NOT analysis ? 'next' AND last_seen > now() - interval '48 hours';
+
 -- +goose Down
 ALTER TABLE feed_items
   ALTER COLUMN body DROP DEFAULT,

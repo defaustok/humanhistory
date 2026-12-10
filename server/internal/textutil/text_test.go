@@ -31,3 +31,18 @@ func TestTokensAndTruncate(t *testing.T) {
 		t.Fatal("truncate")
 	}
 }
+
+func TestSentence(t *testing.T) {
+	for in, want := range map[string]string{
+		"makes its stability uncertain.P":    "makes its stability uncertain.",
+		"could prompt responses from NATO..": "could prompt responses from NATO.",
+		"limited broader consequences.PM":    "limited broader consequences.",
+		"  spaced   out. ":                   "spaced out.",
+		"Prices rose 3% in the U.S.":         "Prices rose 3% in the U.S.",
+		"No final period":                    "No final period",
+	} {
+		if got := Sentence(in); got != want {
+			t.Errorf("Sentence(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

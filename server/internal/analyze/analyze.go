@@ -192,7 +192,7 @@ func Sanitize(r rawStory) (Output, bool) {
 	out := Output{
 		StoryID: r.StoryID,
 		Analysis: feed.Analysis{
-			Title: title, Summary: summary, Why: textutil.Squash(r.Why), Kind: kind,
+			Title: title, Summary: summary, Why: textutil.Sentence(r.Why), Kind: kind,
 			Facts: textutil.CleanList(r.Facts, 5, false), NewFacts: textutil.CleanList(r.NewFacts, 5, false),
 			Next: feed.CleanNext(r.Next, feed.MaxNext),
 		},
