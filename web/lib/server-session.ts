@@ -67,6 +67,9 @@ export const getLocale = cache(async (): Promise<Locale> => {
   return localeFromAcceptLanguage(h.get("accept-language"));
 });
 
+/** One clock reading per request, so every server component times relative labels against the same instant. */
+export const getRequestTime = cache((): number => Date.now());
+
 export async function getAcceptLanguage(): Promise<string> {
   return (await headers()).get("accept-language") ?? "";
 }

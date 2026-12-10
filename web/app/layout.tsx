@@ -1,69 +1,76 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Literata } from "next/font/google";
+import { Geist_Mono, Inter, Source_Serif_4 } from "next/font/google";
 import Script from "next/script";
 
-import { Chronicle } from "@/components/Chronicle";
-import { Footer } from "@/components/Footer";
-import { getIndex, SITE_URL } from "@/lib/api";
-import { INTRO_SCRIPT } from "@/lib/intro-script";
+import { I18nProvider } from "@/components/I18nProvider";
+import { ServiceWorker } from "@/components/ServiceWorker";
+import { BRAND, SITE_URL, THEME } from "@/lib/brand";
+import { translator } from "@/lib/i18n";
+import { getLocale } from "@/lib/server-session";
 
 import "./globals.css";
 
-// UI face: the date, numbers, labels and meta line (tabular lining figures).
-const ui = Geist({
-  subsets: ["latin"],
-  variable: "--font-ui",
+// Display and headlines: light weight at the display optical size (docs/DESIGN.md).
+const serif = Source_Serif_4({
+  subsets: ["latin", "cyrillic"],
+  axes: ["opsz"],
+  variable: "--font-serif",
   display: "swap",
 });
 
-// Text face: the essay and its title. Optical sizing gives the title a display cut.
-const body = Literata({
-  subsets: ["latin"],
-  style: ["normal", "italic"],
-  axes: ["opsz"],
-  variable: "--font-body",
+// UI and body.
+const sans = Inter({
+  subsets: ["latin", "cyrillic"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+// Counts and timestamps.
+const mono = Geist_Mono({
+  subsets: ["latin", "cyrillic"],
+  variable: "--font-mono",
   display: "swap",
 });
 
 const DESCRIPTION =
-  "Every day an artificial intelligence reads the world's public record and writes one page in the history of humanity.";
+  "A personal news feed. Glyphier reads thousands of sources around the clock and writes up the stories that matter to you, with the original reporting one tap away.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "HumanHistory", template: "%s — HumanHistory" },
+  title: { default: `${BRAND}: your news, chosen for you`, template: `%s · ${BRAND}` },
   description: DESCRIPTION,
-  applicationName: "HumanHistory",
-  openGraph: { siteName: "HumanHistory", type: "article", locale: "en_US", description: DESCRIPTION },
-  twitter: { card: "summary_large_image" },
+  applicationName: BRAND,
+  appleWebApp: { capable: true, title: BRAND, statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+  openGraph: { siteName: BRAND, type: "website", description: DESCRIPTION },
+  twitter: { card: "summary" },
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fbfaf7" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f0f10" },
+    { media: "(prefers-color-scheme: light)", color: THEME.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME.dark },
   ],
   colorScheme: "light dark",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const index = await getIndex();
+  const locale = await getLocale();
+  const t = translator(locale);
   const umamiSrc = process.env.NEXT_PUBLIC_UMAMI_SCRIPT_URL;
   const umamiId = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
 
   return (
-    // data-intro is set before hydration by the inline script, so React is told not to compare it.
-    <html lang="en" className={`${ui.variable} ${body.variable}`} suppressHydrationWarning>
-      <head>
-        {/* Decides before first paint whether the first-load intro plays (see lib/intro.ts). */}
-        <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
-      </head>
+    <html lang={locale} className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
       <body>
-        <Chronicle index={index}>
-          {children}
-          <Footer />
-        </Chronicle>
+        <a className="skip-link" href="#main">
+          {t("common.skip")}
+        </a>
+        <I18nProvider locale={locale}>{children}</I18nProvider>
+        <ServiceWorker />
         {umamiSrc && umamiId ? <Script src={umamiSrc} data-website-id={umamiId} strategy="afterInteractive" /> : null}
       </body>
     </html>

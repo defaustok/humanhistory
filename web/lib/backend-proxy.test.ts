@@ -14,12 +14,17 @@ import { getTrustedOrigins } from "./trusted-origins";
 const caller: Caller = { userId: "u1", email: "a@b.c", token: "raw-token", sessionCreatedAt: new Date().toISOString() };
 const TRUSTED = ["https://glyphier.com"];
 
-function deps(overrides: Partial<Parameters<typeof proxyBackendRequest>[2]> = {}) {
-  const forward = vi.fn(async (req: UpstreamRequest) => {
-    void req;
-    return Response.json({ ok: true }, { headers: { "set-cookie": "evil=1", "x-trace": "abc" } });
-  });
-  return { getCaller: vi.fn(async () => caller), forward, trustedOrigins: TRUSTED, ...overrides };
+type Deps = Parameters<typeof proxyBackendRequest>[2];
+
+function deps(overrides: Partial<Pick<Deps, "getCaller" | "forward">> = {}) {
+  const forward = vi.fn(
+    overrides.forward ??
+      (async (req: UpstreamRequest) => {
+        void req;
+        return Response.json({ ok: true }, { headers: { "set-cookie": "evil=1", "x-trace": "abc" } });
+      }),
+  );
+  return { getCaller: overrides.getCaller ?? vi.fn(async () => caller), forward, trustedOrigins: TRUSTED };
 }
 
 describe("buildUpstreamHeaders", () => {

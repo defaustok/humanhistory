@@ -221,11 +221,16 @@ export class FixtureBackend {
       memo: "",
       memo_updated_at: null,
     };
+    const changed =
+      (typeof language === "string" && language !== profile.language) ||
+      (typeof country === "string" && country !== profile.country) ||
+      (typeof style === "string" && style !== profile.style);
     if (typeof language === "string") profile.language = language;
     if (typeof country === "string") profile.country = country;
     if (typeof style === "string") profile.style = style as StyleKey;
     if (onboarded === true) profile.onboarded = true;
     user.profile = profile;
+    if (changed) this.markStale(user);
     return ok(profile);
   }
 
@@ -252,6 +257,7 @@ export class FixtureBackend {
     const position = user.interests.reduce((max, i) => Math.max(max, i.position + 1), 0);
     const created: Interest = { id: this.nextInterestId++, position, ...interest };
     user.interests.push(created);
+    this.markStale(user);
     return ok(created, 201);
   }
 
@@ -259,6 +265,7 @@ export class FixtureBackend {
     const index = user.interests.findIndex((i) => i.id === id);
     if (index < 0) return error("not_found", 404);
     user.interests.splice(index, 1);
+    this.markStale(user);
     for (const item of user.items) {
       if (item.interest_id === id) {
         item.interest_id = null;
@@ -370,6 +377,12 @@ export class FixtureBackend {
   private queueRefresh(user: UserState): void {
     user.pendingRefreshAt = this.now() + this.refreshDelayMs;
     user.lastRefreshQueuedAt = this.now();
+  }
+
+  /** Like Go: a changed profile or interest list clears refreshed_at, so the next feed open curates at once. */
+  private markStale(user: UserState): void {
+    user.refreshedAt = null;
+    user.lastRefreshQueuedAt = null;
   }
 
   /** Picks stories for the user: interest matches first, then significant general news. */
@@ -565,7 +578,8 @@ export class FixtureBackend {
     }
     item.reaction = reaction;
     if (reaction === "like") for (const t of item.topics) user.likedTopics.set(t, (user.likedTopics.get(t) ?? 0) + 1);
-    if (reaction === "dislike" && typeof reason === "string") user.dislikeReasons.push(reason as DislikeReason);
+    // Go stores a dislike without a reason as "other".
+    if (reaction === "dislike") user.dislikeReasons.push(typeof reason === "string" ? (reason as DislikeReason) : "other");
     if (reaction !== null) {
       user.feedbackSinceMemo += 1;
       if (user.feedbackSinceMemo >= 3) this.distill(user);
