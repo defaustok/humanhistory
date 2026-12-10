@@ -234,6 +234,56 @@ func TestLocalizeCachesPerVersionLanguageAndStyle(t *testing.T) {
 	}
 }
 
+// cyrillic is a Russian rendering of original with extra appended to what_happened.
+func cyrillic(extra string) feed.Explainer {
+	return feed.Explainer{WhatHappened: "Голосование прошло " + extra, WhyItMatters: "Это меняет коалицию.",
+		Consequences: []feed.Consequence{{Text: "Новое правительство", Horizon: "weeks", Likelihood: "likely", Who: "избиратели"},
+			{Text: "Иск в суде", Horizon: "months", Likelihood: "possible", Who: "суды"}},
+		Context: []string{"Предыстория."}, Terms: []feed.Term{{Term: "Кнессет", Plain: "Парламент Израиля."}},
+		Watch: []string{"Голосование в четверг."}, Unclear: []string{}}
+}
+
+func TestStrayWords(t *testing.T) {
+	if got := StrayWords(original, cyrillic("")); len(got) != 0 {
+		t.Fatalf("labels are not stray: %v", got)
+	}
+	got := StrayWords(original, cyrillic("Actually Дök-су и Knesset"))
+	if fmt.Sprint(got) != "[Actually Дök]" {
+		t.Fatalf("stray %v (Knesset is in the original)", got)
+	}
+	if got := StrayWords(original, translate(original)); got != nil {
+		t.Fatalf("a Latin-script translation has no stray words: %v", got)
+	}
+}
+
+// strayLLM answers in Russian, with a stray English word on its first call.
+type strayLLM struct{ calls int }
+
+func (s *strayLLM) JSON(_ context.Context, _ llm.Call, out any) error {
+	s.calls++
+	extra := ""
+	if s.calls == 1 {
+		extra = "Actually"
+	}
+	data, _ := json.Marshal(cyrillic(extra))
+	return json.Unmarshal(data, out)
+}
+
+func TestLocalizeRetriesStrayWords(t *testing.T) {
+	st := testdb.New(t)
+	ctx := context.Background()
+	storyID, _ := seed(t, st)
+	f := &strayLLM{}
+	l := &Localizer{Pool: st.Pool, LLM: f, Model: "claude-haiku-5-5", Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if err := l.Run(ctx, Key{KindExplainer, storyID, 1, Target{"ru", "brief"}}, false); err != nil {
+		t.Fatal(err)
+	}
+	v, err := ExplainerView(ctx, st.Pool, storyID, 1, original, Target{"ru", "brief"})
+	if err != nil || v == nil || f.calls != 2 || strings.Contains(v.WhatHappened, "Actually") {
+		t.Fatalf("calls %d view %+v %v", f.calls, v, err)
+	}
+}
+
 func TestStoryTargets(t *testing.T) {
 	st := testdb.New(t)
 	ctx := context.Background()

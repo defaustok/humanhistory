@@ -78,7 +78,7 @@ const (
 	MaxListItems    = 3 // watch, unclear, changed
 	MaxForces       = 5
 	MaxForceStories = 4
-	maxWhoWords     = 6
+	MaxWhoWords     = 6 // in English; a translation may need more words
 )
 
 // CleanNext keeps up to n consequences that have text and valid labels. The result is never nil.
@@ -107,7 +107,7 @@ func (e Explainer) Clean() (Explainer, bool) {
 		WhatChanged:  textutil.Squash(e.WhatChanged),
 	}
 	for _, c := range e.Consequences {
-		c.Text, c.Who = textutil.Squash(c.Text), textutil.TruncateWords(c.Who, maxWhoWords)
+		c.Text, c.Who = textutil.Squash(c.Text), textutil.Squash(c.Who)
 		if c.Text != "" && slices.Contains(Horizons, c.Horizon) && slices.Contains(Likelihoods, c.Likelihood) &&
 			len(out.Consequences) < MaxConsequences {
 			out.Consequences = append(out.Consequences, c)

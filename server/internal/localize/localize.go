@@ -8,13 +8,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/defaustok/humanhistory/server/internal/feed"
 	"github.com/defaustok/humanhistory/server/internal/llm"
 	"github.com/defaustok/humanhistory/server/internal/store"
+	"github.com/defaustok/humanhistory/server/internal/textutil"
 	"github.com/defaustok/humanhistory/server/prompts"
 )
 
@@ -139,33 +142,100 @@ func (l *Localizer) localize(ctx context.Context, k Key) error {
 	if err != nil {
 		return err
 	}
-	call := llm.Call{Stage: "localize", Model: l.Model, System: prompts.Localize, User: user, MaxTokens: 8000}
-	var out any
+	call := llm.Call{Stage: "localize", Model: l.Model, System: prompts.Localize, User: user, MaxTokens: 16000,
+		Thinking: true, Effort: "medium"}
+	out, err := l.rewrite(ctx, call, orig)
+	if err != nil {
+		return err
+	}
+	// Haiku now and then leaves a word of another language in a Cyrillic text ("Actually", "długim", "Дök"); a
+	// second try almost always comes back clean, so take whichever has fewer.
+	if stray := StrayWords(orig, out); len(stray) > 0 {
+		l.Log.Warn("stray words in localization; trying again", "kind", k.Kind, "id", k.ID, "lang", k.Lang, "words", stray)
+		if again, err := l.rewrite(ctx, call, orig); err == nil && len(StrayWords(orig, again)) < len(stray) {
+			out = again
+		}
+	}
+	return l.save(ctx, k, l.Model, out)
+}
+
+// rewrite runs one localization call and lays the result over the original.
+func (l *Localizer) rewrite(ctx context.Context, call llm.Call, orig any) (any, error) {
 	switch o := orig.(type) {
 	case feed.Explainer:
 		var tr feed.Explainer
 		call.Schema = feed.ExplainerSchema
 		if err := l.LLM.JSON(ctx, call, &tr); err != nil {
-			return err
+			return nil, err
 		}
-		merged, ok := MergeExplainer(o, tr)
-		if !ok {
-			return ErrMismatch
+		if merged, ok := MergeExplainer(o, tr); ok {
+			return merged, nil
 		}
-		out = merged
 	case feed.Briefing:
 		var tr feed.Briefing
 		call.Schema = feed.BriefingSchema
 		if err := l.LLM.JSON(ctx, call, &tr); err != nil {
-			return err
+			return nil, err
 		}
-		merged, ok := MergeBriefing(o, tr)
-		if !ok {
-			return ErrMismatch
+		if merged, ok := MergeBriefing(o, tr); ok {
+			return merged, nil
 		}
-		out = merged
 	}
-	return l.save(ctx, k, l.Model, out)
+	return nil, ErrMismatch
+}
+
+// StrayWords returns the words of a translation into a non-Latin script that contain Latin letters but don't occur
+// in the original: leftovers of another language. Names and brands kept in Latin letters occur in the original.
+// For a Latin-script translation it returns nil.
+func StrayWords(original, translation any) []string {
+	words := textWords(translation)
+	latin, letters := 0, 0
+	for _, w := range words {
+		for _, r := range w {
+			letters++
+			if unicode.Is(unicode.Latin, r) {
+				latin++
+			}
+		}
+	}
+	if latin*2 >= letters {
+		return nil
+	}
+	known := textutil.Set(textWords(original))
+	var out []string
+	for _, w := range words {
+		if !known[w] && strings.IndexFunc(w, isLatin) >= 0 && !slices.Contains(out, w) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func isLatin(r rune) bool { return unicode.Is(unicode.Latin, r) }
+
+// textWords returns the words of every string value in v.
+func textWords(v any) []string {
+	b, _ := json.Marshal(v)
+	var tree any
+	_ = json.Unmarshal(b, &tree)
+	var out []string
+	var walk func(any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case string:
+			out = append(out, strings.FieldsFunc(t, func(r rune) bool { return !unicode.IsLetter(r) })...)
+		case []any:
+			for _, e := range t {
+				walk(e)
+			}
+		case map[string]any:
+			for _, e := range t {
+				walk(e)
+			}
+		}
+	}
+	walk(tree)
+	return out
 }
 
 // original loads the English content a key refers to.

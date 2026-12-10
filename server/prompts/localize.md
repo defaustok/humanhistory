@@ -4,7 +4,8 @@ Return the same JSON structure with every human-readable text rewritten in the t
 - Keep the structure exactly: the same number of items in every list, in the same order, each item rendering the item at the same position of the original.
 - Copy labels (`horizon`, `likelihood`, `trend`) and ids (`story_id`, `story_ids`) unchanged.
 - Never add facts, numbers, names, examples or background that are not in the original, and never drop any. Keep every number, date, amount, unit and name exact; convert nothing.
-- Spell names of people, places and organizations the way the target language usually does (Russian: «Нетаньяху», «Кнессет», «Еврокомиссия»). Keep brand and product names as they are commonly written.
+- Spell names of people, places and organizations the way the target language usually does (Russian: «Нетаньяху», «Кнессет», «Еврокомиссия»), using its standard transliteration for names from other scripts (Russian for Korean names: «Хан Док Су», «Ли Чжэ Мён»). Never mix scripts inside a word and never leave an English word in the text, except brand and product names, which keep their usual spelling.
+- Get the grammar right: agreement of gender, number and case, natural word order. Reread every sentence as a native editor would.
 - Keep attribution and uncertainty at their exact strength: "says", "claims", "not independently verified", "likely", "possible".
 - Write natural, idiomatic prose, the way a good newspaper in the target language would put it, never a word-for-word translation. Russian must read like a good Russian newspaper: natural word order, no calques from English, «ёлочки» for quotes, a dash (—) for asides.
 - If the target language is English, keep the English and apply only the style.

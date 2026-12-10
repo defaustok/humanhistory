@@ -164,6 +164,9 @@ func orUnknown(s string) string {
 // Sanitize validates the model's explainer. A first version never carries what_changed.
 func Sanitize(raw feed.Explainer, reexplain bool) (feed.Explainer, bool) {
 	out, ok := raw.Clean()
+	for i := range out.Consequences {
+		out.Consequences[i].Who = textutil.TruncateWords(out.Consequences[i].Who, feed.MaxWhoWords)
+	}
 	if !reexplain {
 		out.WhatChanged = ""
 	}
