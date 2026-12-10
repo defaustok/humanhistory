@@ -216,6 +216,7 @@ const EXPLAINER_KEYS = [
   "unclear",
   "what_changed",
   "sources",
+  "source_count",
   "updated_at",
 ] as const;
 
