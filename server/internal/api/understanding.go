@@ -23,6 +23,7 @@ type explainerJSON struct {
 	Headline string `json:"headline"`
 	feed.Explainer
 	WhatChanged *string           `json:"what_changed"` // shadows the embedded field: null on a first version
+	SourceCount int               `json:"source_count"` // as on the card: distinct outlets covering the story
 	Sources     []feed.SourceLink `json:"sources"`
 	UpdatedAt   time.Time         `json:"updated_at"`
 }
@@ -50,6 +51,20 @@ type briefingJSON struct {
 	Watch      []string    `json:"watch"`
 	StoryCount int         `json:"story_count"`
 	UpdatedAt  time.Time   `json:"updated_at"`
+}
+
+// reader loads the caller's profile; it answers 409 itself and returns nil when onboarding isn't finished.
+func (s *Server) reader(w http.ResponseWriter, r *http.Request) *profile.Profile {
+	p, err := s.Profiles.Get(r.Context(), identity(r).UserID)
+	if err != nil {
+		s.fail(w, r, err)
+		return nil
+	}
+	if !p.Onboarded() {
+		writeError(w, http.StatusConflict, codeOnboarding)
+		return nil
+	}
+	return p
 }
 
 // target is the language and style a reader's views are written in.
@@ -81,13 +96,12 @@ func (s *Server) explainer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, id := r.Context(), identity(r)
-	card, err := s.Feed.Card(ctx, id.UserID, itemID)
-	if err != nil {
-		s.fail(w, r, err)
+	p := s.reader(w, r)
+	if p == nil {
 		return
 	}
-	p, err := s.Profiles.Get(ctx, id.UserID)
+	ctx, id := r.Context(), identity(r)
+	card, err := s.Feed.Card(ctx, id.UserID, itemID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -126,7 +140,7 @@ func (s *Server) explainer(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, explainerJSON{
 		ItemID: card.ID, StoryID: card.StoryID, Version: latest.Version, Headline: card.Headline, Explainer: *view,
-		WhatChanged: nullable(view.WhatChanged), Sources: sources, UpdatedAt: latest.CreatedAt.UTC(),
+		WhatChanged: nullable(view.WhatChanged), SourceCount: card.SourceCount, Sources: sources, UpdatedAt: latest.CreatedAt.UTC(),
 	})
 }
 
@@ -135,16 +149,15 @@ func (s *Server) briefing(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	p := s.reader(w, r)
+	if p == nil {
+		return
+	}
 	ctx, id := r.Context(), identity(r)
 	in, err := s.Profiles.Interest(ctx, interestID)
 	if err == nil && in.UserID != id.UserID {
 		err = store.ErrNotFound
 	}
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	p, err := s.Profiles.Get(ctx, id.UserID)
 	if err != nil {
 		s.fail(w, r, err)
 		return

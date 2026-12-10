@@ -83,15 +83,16 @@ type Card struct {
 	ID                 int64
 	StoryID            int64
 	Headline           string
+	SourceCount        int // distinct outlets covering the story
 	ExplainRequestedAt *time.Time
 }
 
 // Card returns one of the user's visible cards, or store.ErrNotFound.
 func (r *Repo) Card(ctx context.Context, userID string, itemID int64) (Card, error) {
 	c := Card{ID: itemID}
-	err := r.Pool.QueryRow(ctx, `SELECT f.story_id, f.headline, s.explain_requested_at FROM feed_items f
+	err := r.Pool.QueryRow(ctx, `SELECT f.story_id, f.headline, s.source_count, s.explain_requested_at FROM feed_items f
 		JOIN stories s ON s.id = f.story_id WHERE f.id = $1 AND f.user_id = $2 AND NOT f.hidden`, itemID, userID).
-		Scan(&c.StoryID, &c.Headline, &c.ExplainRequestedAt)
+		Scan(&c.StoryID, &c.Headline, &c.SourceCount, &c.ExplainRequestedAt)
 	return c, store.NoRows(err)
 }
 

@@ -66,8 +66,10 @@ func TestExplainerEndpoint(t *testing.T) {
 	item, storyID := ids[0], e.storyOf(ids[0])
 	path := fmt.Sprintf("/v1/feed/%d/explainer", item)
 
-	// Another reader's card and a hidden card are not found.
+	// Another reader's card and a hidden card are not found; a reader who hasn't onboarded is sent to onboarding.
 	e.expectError(http.MethodGet, path, ruToken, nil, http.StatusNotFound, "not_found")
+	_, newToken := testdb.User(t, e.st, "new@example.com", false)
+	e.expectError(http.MethodGet, path, newToken, nil, http.StatusConflict, "onboarding_required")
 	e.exec(`UPDATE feed_items SET hidden = true WHERE id = $1`, ids[1])
 	e.expectError(http.MethodGet, fmt.Sprintf("/v1/feed/%d/explainer", ids[1]), token, nil, http.StatusNotFound, "not_found")
 
@@ -105,7 +107,7 @@ func TestExplainerEndpoint(t *testing.T) {
 	out := e.expect(http.MethodGet, path, token, nil, http.StatusOK)
 	src := out["sources"].([]any)
 	if out["item_id"] != float64(item) || out["story_id"] != float64(storyID) || out["version"] != 1.0 || out["headline"] != "Card 0" ||
-		out["what_happened"] != ex.WhatHappened || len(out["consequences"].([]any)) != 1 || out["what_changed"] != nil ||
+		out["what_happened"] != ex.WhatHappened || len(out["consequences"].([]any)) != 1 || out["what_changed"] != nil || out["source_count"] != 2.0 ||
 		len(src) != 2 || src[0].(map[string]any)["domain"] != "kyivindependent.com" || out["updated_at"] == nil {
 		t.Fatalf("explainer %v", out)
 	}
@@ -151,6 +153,8 @@ func TestBriefingEndpoint(t *testing.T) {
 
 	e.expectError(http.MethodGet, path, ruToken, nil, http.StatusNotFound, "not_found")
 	e.expectError(http.MethodGet, "/v1/interests/999999/briefing", token, nil, http.StatusNotFound, "not_found")
+	_, newToken := testdb.User(t, e.st, "brief-new@example.com", false)
+	e.expectError(http.MethodGet, path, newToken, nil, http.StatusConflict, "onboarding_required")
 
 	// Two stories in 72 hours are too few.
 	ids := e.seedFeed(userID, 2, &in.ID)
