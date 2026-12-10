@@ -77,4 +77,8 @@ func TestRunAnalyzesPendingStories(t *testing.T) {
 	if len(again) != 1 || again[0].Prev == nil || again[0].Prev.Title == "" {
 		t.Fatalf("re-analysis pending: %+v", again)
 	}
+	res, err = a.Run(ctx)
+	if err != nil || len(res.Reanalyzed) != 1 || res.Reanalyzed[0] != again[0].ID {
+		t.Fatalf("re-analysis run %+v %v", res, err)
+	}
 }

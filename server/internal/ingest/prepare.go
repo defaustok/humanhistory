@@ -15,8 +15,8 @@ import (
 // MaxArticleAge drops articles whose publication time is older than this (live news only).
 const MaxArticleAge = 72 * time.Hour
 
-// MaxBodyWords is how much of an article body is stored (analysis reads the first ~250 words).
-const MaxBodyWords = 400
+// MaxBodyWords is how much of an article body is stored (triage reads the first ~250 words, explain up to ~700).
+const MaxBodyWords = 900
 
 // Row is an article ready to be stored.
 type Row struct {
@@ -28,11 +28,13 @@ type Row struct {
 	SourceURI   string
 	SourceTitle string
 	SourceRank  *int
-	PublishedAt time.Time
-	CollectedAt time.Time
-	EventURI    string
-	Concepts    json.RawMessage
-	Categories  json.RawMessage
+	// SourceCountry is the outlet's country (English name, "" when unknown); explain diversifies on it.
+	SourceCountry string
+	PublishedAt   time.Time
+	CollectedAt   time.Time
+	EventURI      string
+	Concepts      json.RawMessage
+	Categories    json.RawMessage
 }
 
 // PrepStats counts why articles were dropped.
@@ -80,7 +82,7 @@ func Prepare(arts []newsapi.Article, now time.Time) ([]Row, PrepStats) {
 		out = append(out, Row{
 			URI: a.URI, URL: a.URL, Title: strings.TrimSpace(a.Title), Body: textutil.TruncateWords(a.Body, MaxBodyWords),
 			Lang: a.Lang, SourceURI: srcURI, SourceTitle: sourceTitle(a.Source.Title, srcURI), SourceRank: rank,
-			PublishedAt: pub, CollectedAt: collected, EventURI: a.EventURI,
+			SourceCountry: a.Source.Country(), PublishedAt: pub, CollectedAt: collected, EventURI: a.EventURI,
 			Concepts: concepts(a.Concepts), Categories: categories(a.Categories),
 		})
 	}

@@ -40,6 +40,19 @@ type Location struct {
 	Country *Location `json:"country"`
 }
 
+// Country returns the English name of the source's country, or "" when unknown.
+func (s Source) Country() string {
+	switch {
+	case s.Location == nil:
+		return ""
+	case s.Location.Type == "country":
+		return s.Location.Label.Eng()
+	case s.Location.Country != nil:
+		return s.Location.Country.Label.Eng()
+	}
+	return ""
+}
+
 // Ranking carries the source importance (lower importanceRank = more important).
 type Ranking struct {
 	ImportanceRank int `json:"importanceRank"`

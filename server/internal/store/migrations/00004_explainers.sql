@@ -25,8 +25,13 @@ CREATE TABLE explainer_views (
   FOREIGN KEY (story_id, version) REFERENCES story_explainers (story_id, version) ON DELETE CASCADE
 );
 
--- Set when an explain job is queued; the API reports "preparing" while it is newer than the latest explainer.
+-- Set when an explain job is queued and cleared when an explainer is saved. Until one exists, the API reports
+-- "preparing" for 10 minutes after the request; a failed run leaves it set, so readers re-ask at most that often.
 ALTER TABLE stories ADD COLUMN explain_requested_at timestamptz;
+
+-- The outlet's country (English name from Event Registry, '' when unknown): explain picks sources from different
+-- countries and languages first.
+ALTER TABLE articles ADD COLUMN source_country text NOT NULL DEFAULT '';
 
 -- "Where things stand" per interest scope: 'topic:<key>' (shared) or 'interest:<id>' (a custom interest).
 CREATE TABLE briefings (
@@ -53,7 +58,7 @@ CREATE TABLE briefing_views (
 -- Which scopes readers actually open, so background refreshes only spend on wanted briefings.
 CREATE TABLE briefing_scopes (
   scope          text PRIMARY KEY,
-  requested_at   timestamptz,  -- a brief job is queued (the API reports "preparing")
+  requested_at   timestamptz,  -- a brief job was queued; cleared when a briefing is saved (same rule as explain_requested_at)
   last_viewed_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -76,4 +81,5 @@ ALTER TABLE feed_items
   DROP COLUMN IF EXISTS for_you,
   DROP COLUMN IF EXISTS bottom_line;
 DROP TABLE IF EXISTS briefing_scopes, briefing_views, briefings, explainer_views, story_explainers;
+ALTER TABLE articles DROP COLUMN IF EXISTS source_country;
 ALTER TABLE stories DROP COLUMN IF EXISTS explain_requested_at;

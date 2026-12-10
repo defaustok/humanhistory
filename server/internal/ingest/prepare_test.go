@@ -54,6 +54,20 @@ func TestPrepareFiltersDeniedStaleAndDuplicates(t *testing.T) {
 	}
 }
 
+func TestSourceCountry(t *testing.T) {
+	city := &newsapi.Location{Type: "place", Label: newsapi.Label{"eng": "Jakarta"},
+		Country: &newsapi.Location{Type: "country", Label: newsapi.Label{"eng": "Indonesia"}}}
+	for _, c := range []struct {
+		loc  *newsapi.Location
+		want string
+	}{{nil, ""}, {city, "Indonesia"}, {&newsapi.Location{Type: "country", Label: newsapi.Label{"eng": "Ukraine"}}, "Ukraine"},
+		{&newsapi.Location{Type: "place", Label: newsapi.Label{"eng": "Nowhere"}}, ""}} {
+		if got := (newsapi.Source{Location: c.loc}).Country(); got != c.want {
+			t.Errorf("country %v = %q, want %q", c.loc, got, c.want)
+		}
+	}
+}
+
 func TestPrepareDropsSubdomainsOfDeniedSources(t *testing.T) {
 	a := newsapi.Article{URI: "1", URL: "https://uk.reuters.com/x", Title: "t", DateTimePub: "2026-12-09T20:00:00Z",
 		Source: newsapi.Source{URI: "uk.reuters.com"}}

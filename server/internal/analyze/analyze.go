@@ -79,6 +79,7 @@ type Output struct {
 // Result summarizes a run.
 type Result struct {
 	Pending, Analyzed, Skipped, Calls int
+	Reanalyzed                        []int64 // grown stories analyzed again: candidates for a re-explain
 }
 
 // Schema is the structured-output schema of one analysis call.
@@ -96,7 +97,7 @@ var Schema = func() map[string]any {
 				"type": "array",
 				"items": map[string]any{
 					"type": "object", "additionalProperties": false,
-					"required": []string{"story_id", "title", "summary", "facts", "new_facts", "why", "kind", "topics", "entities", "countries", "significance"},
+					"required": []string{"story_id", "title", "summary", "facts", "new_facts", "why", "next", "kind", "topics", "entities", "countries", "significance"},
 					"properties": map[string]any{
 						"story_id":     map[string]any{"type": "integer"},
 						"title":        str,
@@ -104,6 +105,7 @@ var Schema = func() map[string]any {
 						"facts":        strs,
 						"new_facts":    strs,
 						"why":          str,
+						"next":         feed.NextSchema,
 						"kind":         map[string]any{"type": "string", "enum": Kinds},
 						"topics":       map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": topicKeys}},
 						"entities":     strs,
@@ -157,17 +159,18 @@ func Chunks(in []Input, size int) [][]Input {
 }
 
 type rawStory struct {
-	StoryID      int64    `json:"story_id"`
-	Title        string   `json:"title"`
-	Summary      string   `json:"summary"`
-	Facts        []string `json:"facts"`
-	NewFacts     []string `json:"new_facts"`
-	Why          string   `json:"why"`
-	Kind         string   `json:"kind"`
-	Topics       []string `json:"topics"`
-	Entities     []string `json:"entities"`
-	Countries    []string `json:"countries"`
-	Significance int      `json:"significance"`
+	StoryID      int64       `json:"story_id"`
+	Title        string      `json:"title"`
+	Summary      string      `json:"summary"`
+	Facts        []string    `json:"facts"`
+	NewFacts     []string    `json:"new_facts"`
+	Why          string      `json:"why"`
+	Next         []feed.Next `json:"next"`
+	Kind         string      `json:"kind"`
+	Topics       []string    `json:"topics"`
+	Entities     []string    `json:"entities"`
+	Countries    []string    `json:"countries"`
+	Significance int         `json:"significance"`
 }
 
 type rawResponse struct {
@@ -189,12 +192,13 @@ func Sanitize(r rawStory) (Output, bool) {
 	out := Output{
 		StoryID: r.StoryID,
 		Analysis: feed.Analysis{
-			Title: title, Summary: summary, Why: strings.TrimSpace(r.Why), Kind: kind,
-			Facts: cleanList(r.Facts, 5, false), NewFacts: cleanList(r.NewFacts, 5, false),
+			Title: title, Summary: summary, Why: textutil.Squash(r.Why), Kind: kind,
+			Facts: textutil.CleanList(r.Facts, 5, false), NewFacts: textutil.CleanList(r.NewFacts, 5, false),
+			Next: feed.CleanNext(r.Next, feed.MaxNext),
 		},
 		Significance: max(0, min(100, r.Significance)),
 		Topics:       []string{},
-		Entities:     cleanList(r.Entities, 8, true),
+		Entities:     textutil.CleanList(r.Entities, 8, true),
 		Countries:    []string{},
 	}
 	for _, t := range r.Topics {
@@ -209,20 +213,6 @@ func Sanitize(r rawStory) (Output, bool) {
 		}
 	}
 	return out, true
-}
-
-func cleanList(in []string, n int, lower bool) []string {
-	out := []string{}
-	for _, s := range in {
-		s = strings.Join(strings.Fields(s), " ")
-		if lower {
-			s = strings.ToLower(s)
-		}
-		if s != "" && !slices.Contains(out, s) && len(out) < n {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // Parse sanitizes a response, keeping only stories that were asked for.
@@ -282,6 +272,9 @@ func (a *Analyzer) Run(ctx context.Context) (Result, error) {
 				return res, err
 			}
 			res.Analyzed++
+			if in.Prev != nil {
+				res.Reanalyzed = append(res.Reanalyzed, in.ID)
+			}
 		}
 	}
 	a.Log.Info("analyze run", "pending", res.Pending, "analyzed", res.Analyzed, "skipped", res.Skipped, "calls", res.Calls)

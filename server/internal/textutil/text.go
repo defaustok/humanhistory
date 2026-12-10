@@ -3,6 +3,7 @@ package textutil
 
 import (
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -159,6 +160,25 @@ func TruncateWords(s string, n int) string {
 		return strings.Join(f, " ")
 	}
 	return strings.Join(f[:n], " ") + " …"
+}
+
+// Squash trims s and collapses every run of whitespace into one space.
+func Squash(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// CleanList squashes each string, optionally lower-cases it, and keeps the first n distinct non-empty ones.
+// The result is never nil.
+func CleanList(in []string, n int, lower bool) []string {
+	out := []string{}
+	for _, s := range in {
+		s = Squash(s)
+		if lower {
+			s = strings.ToLower(s)
+		}
+		if s != "" && !slices.Contains(out, s) && len(out) < n {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // Overlap returns the number of shared keys between two token sets.

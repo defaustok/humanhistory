@@ -14,6 +14,7 @@ import (
 
 	"github.com/defaustok/humanhistory/server/internal/feed"
 	"github.com/defaustok/humanhistory/server/internal/jobs"
+	"github.com/defaustok/humanhistory/server/internal/llm"
 	"github.com/defaustok/humanhistory/server/internal/profile"
 	"github.com/defaustok/humanhistory/server/internal/store"
 	"github.com/defaustok/humanhistory/server/internal/testdb"
@@ -34,7 +35,9 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	q := &jobs.Queue{Client: rc, Pool: st.Pool, Profiles: &profile.Repo{Pool: st.Pool}, Budget: &feed.Budget{Store: st, DailyCapUSD: 0.03}}
-	srv := httptest.NewServer(New(st, q, log).Router())
+	gov := &llm.Governor{Store: st, MonthlyCap: 500}
+	deep := &llm.DeepBudget{Store: st, DailyCap: 1, Gov: gov}
+	srv := httptest.NewServer(New(st, q, deep, gov, log).Router())
 	t.Cleanup(srv.Close)
 	return &env{t: t, st: st, srv: srv}
 }
@@ -236,7 +239,8 @@ func TestMeOnboardingInterestsMemo(t *testing.T) {
 	}
 }
 
-// seedFeed creates n analyzed stories (2 sources each) and a card for each, newest last-created first.
+// seedFeed creates n analyzed stories (2 sources each) and a card for each, newest last-created first. The cards are
+// written like those from before 2026-12-11: body and focus copied into bottom_line and for_you, no next.
 func (e *env) seedFeed(userID string, n int, interestID *int64) []int64 {
 	e.t.Helper()
 	ctx := context.Background()
@@ -252,8 +256,9 @@ func (e *env) seedFeed(userID string, n int, interestID *int64) []int64 {
 			e.exec(`INSERT INTO articles (uri, url, title, lang, source_uri, source_title, source_rank, published_at, story_id)
 				VALUES ($1, $2, 'a', 'eng', $3, $4, $5, now(), $6)`, fmt.Sprintf("a-%d-%d", sid, j), "https://"+src+"/x", src, src, 100+j, sid)
 		}
-		if err := e.st.Pool.QueryRow(ctx, `INSERT INTO feed_items (user_id, story_id, interest_id, headline, body, focus, priority, created_at)
-			VALUES ($1, $2, $3, $4, 'Body.', 'Focus.', 'normal', now() - make_interval(mins => $5)) RETURNING id`,
+		if err := e.st.Pool.QueryRow(ctx, `INSERT INTO feed_items (user_id, story_id, interest_id, headline, body, focus, bottom_line, for_you,
+			priority, created_at)
+			VALUES ($1, $2, $3, $4, 'Body.', 'Focus.', 'Body.', 'Focus.', 'normal', now() - make_interval(mins => $5)) RETURNING id`,
 			userID, sid, interestID, fmt.Sprintf("Card %d", i), n-i).Scan(&fid); err != nil {
 			e.t.Fatal(err)
 		}
@@ -292,6 +297,14 @@ func TestFeedListingFeedbackAndRefresh(t *testing.T) {
 			src := first["sources"].([]any)[0].(map[string]any)
 			if src["domain"] != "dw.com" || src["url"] != "https://dw.com/x" {
 				t.Fatalf("source %v", src)
+			}
+			next, isList := first["next"].([]any)
+			if first["bottom_line"] != "Body." || first["for_you"] != "Focus." || !isList || len(next) != 0 ||
+				first["what_changed"] != nil || first["explainer"] != "pending" || first["source_count"] != 2.0 {
+				t.Fatalf("an old card %v", first)
+			}
+			if _, ok := first["body"]; ok {
+				t.Fatal("body is gone from the contract")
 			}
 		}
 		if out["next_cursor"] == nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/defaustok/humanhistory/server/internal/auth"
 	"github.com/defaustok/humanhistory/server/internal/feed"
 	"github.com/defaustok/humanhistory/server/internal/jobs"
+	"github.com/defaustok/humanhistory/server/internal/llm"
 	"github.com/defaustok/humanhistory/server/internal/profile"
 	"github.com/defaustok/humanhistory/server/internal/store"
 )
@@ -40,16 +41,18 @@ type Server struct {
 	Profiles *profile.Repo
 	Feed     *feed.Repo
 	Queue    *jobs.Queue
+	Deep     llm.Allower // the deep budget: explainers and briefings
+	Gov      llm.Allower // the monthly budget: localized views
 	Auth     *auth.Middleware
 	Log      *slog.Logger
 	Now      func() time.Time
 }
 
-// New builds a Server on a store and a job queue.
-func New(st *store.Store, q *jobs.Queue, log *slog.Logger) *Server {
+// New builds a Server on a store, a job queue and the budgets that decide whether deep work runs today.
+func New(st *store.Store, q *jobs.Queue, deep, gov llm.Allower, log *slog.Logger) *Server {
 	profiles := &profile.Repo{Pool: st.Pool}
 	return &Server{
-		Store: st, Profiles: profiles, Feed: &feed.Repo{Pool: st.Pool}, Queue: q, Log: log,
+		Store: st, Profiles: profiles, Feed: &feed.Repo{Pool: st.Pool}, Queue: q, Deep: deep, Gov: gov, Log: log,
 		Auth: &auth.Middleware{Lookup: auth.PGLookup{Pool: st.Pool}, Touch: profiles, Log: log},
 	}
 }
@@ -91,6 +94,8 @@ func (s *Server) Router() http.Handler {
 		r.Post("/v1/feed/{id}/feedback", s.feedback)
 		r.Post("/v1/feed/{id}/save", s.save)
 		r.Post("/v1/feed/{id}/hide", s.hide)
+		r.Get("/v1/feed/{id}/explainer", s.explainer)
+		r.Get("/v1/interests/{id}/briefing", s.briefing)
 	})
 	return r
 }

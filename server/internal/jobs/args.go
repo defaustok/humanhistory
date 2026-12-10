@@ -13,6 +13,14 @@ import (
 const (
 	QueueIngest  = "ingest"
 	QueueAnalyze = "analyze"
+	QueueExplain = "explain" // Opus: explainers and briefings
+)
+
+// River priorities of deep work (1 runs first).
+const (
+	PriorityReader = 1 // a reader opened it and waits
+	PriorityTop    = 2 // a top pick, or a view written ahead of its readers
+	PriorityNormal = 3 // other picks, re-explains and background briefings
 )
 
 // activeStates makes a job unique while it is queued or running (completed jobs don't block a new one).
@@ -139,6 +147,58 @@ func (ResolveInterestArgs) Kind() string { return "resolve_interest" }
 func (ResolveInterestArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: 3, UniqueOpts: whileActive}
 }
+
+// ExplainStoryArgs writes a story's next explainer. Unique per story while queued or running.
+type ExplainStoryArgs struct {
+	StoryID int64 `json:"story_id" river:"unique"`
+}
+
+// Kind implements river.JobArgs.
+func (ExplainStoryArgs) Kind() string { return "explain_story" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts.
+func (ExplainStoryArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: QueueExplain, MaxAttempts: 3, UniqueOpts: whileActive}
+}
+
+// LocalizeViewArgs writes one localized view of an explainer version or a briefing. Unique per view.
+type LocalizeViewArgs struct {
+	View    string `json:"view" river:"unique"` // localize.KindExplainer | localize.KindBriefing
+	ID      int64  `json:"id" river:"unique"`
+	Version int    `json:"version" river:"unique"`
+	Lang    string `json:"lang" river:"unique"`
+	Style   string `json:"style" river:"unique"`
+}
+
+// Kind implements river.JobArgs.
+func (LocalizeViewArgs) Kind() string { return "localize_view" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts.
+func (LocalizeViewArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 3, UniqueOpts: whileActive}
+}
+
+// BriefScopeArgs writes a scope's next briefing. Unique per scope while queued or running.
+type BriefScopeArgs struct {
+	Scope string `json:"scope" river:"unique"`
+}
+
+// Kind implements river.JobArgs.
+func (BriefScopeArgs) Kind() string { return "brief_scope" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts.
+func (BriefScopeArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: QueueExplain, MaxAttempts: 3, UniqueOpts: whileActive}
+}
+
+// BriefingsActiveArgs refreshes the stale briefings of recently viewed scopes.
+type BriefingsActiveArgs struct{}
+
+// Kind implements river.JobArgs.
+func (BriefingsActiveArgs) Kind() string { return "briefings_active" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts.
+func (BriefingsActiveArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 1} }
 
 // BudgetCheckArgs sends monthly AI budget alerts.
 type BudgetCheckArgs struct{}

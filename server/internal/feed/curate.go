@@ -11,6 +11,7 @@ import (
 	"github.com/defaustok/humanhistory/server/internal/llm"
 	"github.com/defaustok/humanhistory/server/internal/profile"
 	"github.com/defaustok/humanhistory/server/internal/store"
+	"github.com/defaustok/humanhistory/server/internal/textutil"
 	"github.com/defaustok/humanhistory/server/prompts"
 )
 
@@ -80,49 +81,52 @@ func (c *Curator) now() time.Time {
 // CurateResult summarizes one curation.
 type CurateResult struct {
 	Stories, Candidates, Picks, Written int
+	Explain                             []ExplainRequest // picked stories that have no explainer yet
+}
+
+// ExplainRequest asks for the explainer of a picked story; Top picks are explained first.
+type ExplainRequest struct {
+	StoryID int64
+	Top     bool
 }
 
 // Pick is one validated card from the model.
 type Pick struct {
-	StoryID    int64
-	InterestID int64 // 0 = none
-	Headline   string
-	Body       string
-	Focus      string
-	Priority   string
-	Version    int
-	Basis      Story
+	StoryID     int64
+	InterestID  int64 // 0 = none
+	Headline    string
+	BottomLine  string
+	ForYou      string // may be ""
+	Next        []Next
+	WhatChanged string // update cards only
+	Priority    string
+	Version     int
+	Basis       Story
 }
 
 // CurateSchema is the structured-output schema of a curation call.
-var CurateSchema = map[string]any{
-	"type": "object", "additionalProperties": false, "required": []string{"picks"},
-	"properties": map[string]any{
-		"picks": map[string]any{
-			"type": "array",
-			"items": map[string]any{
-				"type": "object", "additionalProperties": false,
-				"required": []string{"story_id", "interest_id", "headline", "body", "focus", "priority"},
-				"properties": map[string]any{
-					"story_id":    map[string]any{"type": "integer"},
-					"interest_id": map[string]any{"type": "integer", "description": "the reader's interest id, or 0 when none"},
-					"headline":    map[string]any{"type": "string"},
-					"body":        map[string]any{"type": "string"},
-					"focus":       map[string]any{"type": "string"},
-					"priority":    map[string]any{"type": "string", "enum": []string{"top", "normal"}},
-				},
-			},
-		},
-	},
-}
+var CurateSchema = object(map[string]any{
+	"picks": map[string]any{"type": "array", "items": object(map[string]any{
+		"story_id":     map[string]any{"type": "integer"},
+		"interest_id":  map[string]any{"type": "integer", "description": "the reader's interest id, or 0 when none"},
+		"headline":     strSchema,
+		"bottom_line":  strSchema,
+		"for_you":      strSchema,
+		"next":         NextSchema,
+		"what_changed": strSchema,
+		"priority":     enum([]string{"top", "normal"}),
+	})},
+})
 
 type rawPick struct {
-	StoryID    int64  `json:"story_id"`
-	InterestID int64  `json:"interest_id"`
-	Headline   string `json:"headline"`
-	Body       string `json:"body"`
-	Focus      string `json:"focus"`
-	Priority   string `json:"priority"`
+	StoryID     int64  `json:"story_id"`
+	InterestID  int64  `json:"interest_id"`
+	Headline    string `json:"headline"`
+	BottomLine  string `json:"bottom_line"`
+	ForYou      string `json:"for_you"`
+	Next        []Next `json:"next"`
+	WhatChanged string `json:"what_changed"`
+	Priority    string `json:"priority"`
 }
 
 type rawPicks struct {
@@ -135,7 +139,7 @@ func CurateSystemPrompt() string {
 	b.WriteString(prompts.Curate)
 	b.WriteString("\nStyle presets (the reader's profile names one):\n")
 	for _, s := range Styles {
-		fmt.Fprintf(&b, "- %s: %s Body: %s sentences.\n", s.Key, s.Instructions, s.Sentences)
+		fmt.Fprintf(&b, "- %s: %s\n", s.Key, s.Instructions)
 	}
 	return b.String()
 }
@@ -146,11 +150,11 @@ func CurateInput(r Reader, cands []Candidate, now time.Time) string {
 	style, _ := StyleByKey(r.Profile.Style)
 	var b strings.Builder
 	b.WriteString("<reader>\n")
-	fmt.Fprintf(&b, "language: %s (%s). Write headline, body and focus in %s.\n", lang.English, lang.Code, lang.English)
+	fmt.Fprintf(&b, "language: %s (%s). Write every text field in %s.\n", lang.English, lang.Code, lang.English)
 	if r.Profile.Country != "" {
 		fmt.Fprintf(&b, "home country: %s (%s)\n", CountryName(r.Profile.Country), r.Profile.Country)
 	}
-	fmt.Fprintf(&b, "style: %s. %s Body: %s sentences.\n", style.Key, style.Instructions, style.Sentences)
+	fmt.Fprintf(&b, "style: %s. %s\n", style.Key, style.Instructions)
 	b.WriteString("</reader>\n\n<interests>\n")
 	if len(r.Interests) == 0 {
 		b.WriteString("(none yet)\n")
@@ -191,22 +195,48 @@ func CurateInput(r Reader, cands []Candidate, now time.Time) string {
 			b.WriteString(` update="true"`)
 		}
 		b.WriteString(">\n")
-		fmt.Fprintf(&b, "title: %s\nsummary: %s\n", c.Analysis.Title, c.Analysis.Summary)
-		for _, f := range c.Analysis.Facts {
-			fmt.Fprintf(&b, "fact: %s\n", f)
-		}
-		if c.IsUpdate() {
-			for _, f := range c.Analysis.NewFacts {
-				fmt.Fprintf(&b, "new_fact: %s\n", f)
-			}
-		}
-		if c.Analysis.Why != "" {
-			fmt.Fprintf(&b, "why: %s\n", c.Analysis.Why)
+		fmt.Fprintf(&b, "title: %s\n", c.Analysis.Title)
+		if c.Explainer != nil {
+			writeExplainer(&b, c.Story)
+		} else {
+			writeTriage(&b, c.Story)
 		}
 		b.WriteString("</story>\n")
 	}
 	b.WriteString("</candidates>\n")
 	return b.String()
+}
+
+// writeExplainer renders the parts of a story's explainer a card draws on.
+func writeExplainer(b *strings.Builder, s Story) {
+	e := s.Explainer
+	fmt.Fprintf(b, "what_happened: %s\nwhy_it_matters: %s\n", e.WhatHappened, e.WhyItMatters)
+	for _, c := range e.Consequences {
+		fmt.Fprintf(b, "consequence (%s, %s; affects %s): %s\n", c.Likelihood, c.Horizon, c.Who, c.Text)
+	}
+	if s.ExplainerChanged() {
+		fmt.Fprintf(b, "what_changed: %s\n", e.WhatChanged)
+	}
+}
+
+// writeTriage renders the triage of a story that has no explainer yet.
+func writeTriage(b *strings.Builder, s Story) {
+	a := s.Analysis
+	fmt.Fprintf(b, "summary: %s\n", a.Summary)
+	for _, f := range a.Facts {
+		fmt.Fprintf(b, "fact: %s\n", f)
+	}
+	if s.IsUpdate() {
+		for _, f := range a.NewFacts {
+			fmt.Fprintf(b, "new_fact: %s\n", f)
+		}
+	}
+	if a.Why != "" {
+		fmt.Fprintf(b, "why: %s\n", a.Why)
+	}
+	for _, n := range a.Next {
+		fmt.Fprintf(b, "next (%s, %s): %s\n", n.Likelihood, n.Horizon, n.Text)
+	}
 }
 
 // ValidatePicks keeps picks for known candidates (once each), trims text, fixes interest IDs and caps priorities.
@@ -227,8 +257,8 @@ func ValidatePicks(raw []rawPick, cands []Candidate, interests []profile.Interes
 		if !ok || seen[r.StoryID] {
 			continue
 		}
-		headline, body := strings.TrimSpace(r.Headline), strings.TrimSpace(r.Body)
-		if headline == "" || body == "" {
+		headline, bottom := textutil.Squash(r.Headline), textutil.Squash(r.BottomLine)
+		if headline == "" || bottom == "" {
 			continue
 		}
 		seen[r.StoryID] = true
@@ -241,9 +271,13 @@ func ValidatePicks(raw []rawPick, cands []Candidate, interests []profile.Interes
 			prio = "top"
 			tops++
 		}
+		changed := ""
+		if c.IsUpdate() {
+			changed = textutil.Squash(r.WhatChanged)
+		}
 		out = append(out, Pick{
-			StoryID: c.ID, InterestID: interest, Headline: headline, Body: body, Focus: strings.TrimSpace(r.Focus),
-			Priority: prio, Version: c.PrevVersion + 1, Basis: c.Story,
+			StoryID: c.ID, InterestID: interest, Headline: headline, BottomLine: bottom, ForYou: textutil.Squash(r.ForYou),
+			Next: CleanNext(r.Next, MaxNext), WhatChanged: changed, Priority: prio, Version: c.PrevVersion + 1, Basis: c.Story,
 		})
 		if len(out) == MaxPicks {
 			break
@@ -311,11 +345,24 @@ func (c *Curator) Curate(ctx context.Context, userID string) (CurateResult, erro
 		return res, err
 	}
 	res.Written = n
+	res.Explain = ExplainRequests(picks)
 	if err := c.Profiles.SetRefreshed(ctx, userID, now); err != nil {
 		return res, err
 	}
-	c.Log.Info("curated", "user", userID, "stories", res.Stories, "candidates", res.Candidates, "picks", res.Picks, "written", res.Written)
+	c.Log.Info("curated", "user", userID, "stories", res.Stories, "candidates", res.Candidates, "picks", res.Picks,
+		"written", res.Written, "explain", len(res.Explain))
 	return res, nil
+}
+
+// ExplainRequests lists the picks whose story has no explainer yet.
+func ExplainRequests(picks []Pick) []ExplainRequest {
+	var out []ExplainRequest
+	for _, p := range picks {
+		if p.Basis.Explainer == nil {
+			out = append(out, ExplainRequest{StoryID: p.StoryID, Top: p.Priority == "top"})
+		}
+	}
+	return out
 }
 
 // write inserts the cards in reverse order so the model's first pick gets the highest id (feeds sort newest first).
@@ -332,13 +379,14 @@ func (c *Curator) write(ctx context.Context, userID string, picks []Pick) (int, 
 		if p.InterestID != 0 {
 			interest = &p.InterestID
 		}
+		// body and focus mirror bottom_line and for_you for readers of the old columns.
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO feed_items (user_id, story_id, interest_id, version, headline, body, focus, priority, model,
-			  basis_article_count, basis_analyzed_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+			INSERT INTO feed_items (user_id, story_id, interest_id, version, headline, bottom_line, for_you, next, what_changed,
+			  body, focus, priority, model, basis_article_count, basis_analyzed_at, basis_explainer_version)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,nullif($9, ''),$6,$7,$10,$11,$12,$13,$14)
 			ON CONFLICT (user_id, story_id, version) DO NOTHING`,
-			userID, p.StoryID, interest, p.Version, p.Headline, p.Body, p.Focus, p.Priority, c.Model,
-			p.Basis.AnalyzedArticleCount, p.Basis.AnalyzedAt)
+			userID, p.StoryID, interest, p.Version, p.Headline, p.BottomLine, p.ForYou, p.Next, p.WhatChanged, p.Priority, c.Model,
+			p.Basis.AnalyzedArticleCount, p.Basis.AnalyzedAt, p.Basis.ExplainerVersion)
 		if err != nil {
 			return 0, fmt.Errorf("insert feed item: %w", err)
 		}

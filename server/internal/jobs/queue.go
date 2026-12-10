@@ -12,7 +12,10 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/defaustok/humanhistory/server/internal/briefing"
+	"github.com/defaustok/humanhistory/server/internal/explain"
 	"github.com/defaustok/humanhistory/server/internal/feed"
+	"github.com/defaustok/humanhistory/server/internal/localize"
 	"github.com/defaustok/humanhistory/server/internal/profile"
 )
 
@@ -131,6 +134,48 @@ func (q *Queue) MaybeDistill(ctx context.Context, userID string) error {
 		return nil
 	}
 	return q.DistillMemo(ctx, userID)
+}
+
+// Explain asks for a story's next explainer: it marks the request (readers see "preparing") and enqueues the job.
+func (q *Queue) Explain(ctx context.Context, storyID int64, priority int) error {
+	if err := explain.Request(ctx, q.Pool, storyID); err != nil {
+		return fmt.Errorf("explain request: %w", err)
+	}
+	return q.insert(ctx, ExplainStoryArgs{StoryID: storyID}, priority)
+}
+
+// Brief asks for a scope's next briefing (see Explain).
+func (q *Queue) Brief(ctx context.Context, scope string, priority int) error {
+	if err := briefing.Requested(ctx, q.Pool, scope); err != nil {
+		return fmt.Errorf("briefing request: %w", err)
+	}
+	return q.insert(ctx, BriefScopeArgs{Scope: scope}, priority)
+}
+
+// Localize asks for the view of k in each target.
+func (q *Queue) Localize(ctx context.Context, k localize.Key, targets []localize.Target, priority int) error {
+	for _, t := range targets {
+		if err := q.insert(ctx, LocalizeViewArgs{View: k.Kind, ID: k.ID, Version: k.Version, Lang: t.Lang, Style: t.Style}, priority); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// insert enqueues a unique job. When the job is already waiting at a lower priority, it is moved up, so a reader
+// doesn't wait behind background work.
+func (q *Queue) insert(ctx context.Context, args river.JobArgs, priority int) error {
+	res, err := q.Client.Insert(ctx, args, &river.InsertOpts{Priority: priority})
+	if err != nil {
+		return fmt.Errorf("enqueue %s: %w", args.Kind(), err)
+	}
+	if res.UniqueSkippedAsDuplicate && res.Job.Priority > priority {
+		if _, err := q.Pool.Exec(ctx, `UPDATE river_job SET priority = $2 WHERE id = $1 AND state = 'available'`,
+			res.Job.ID, priority); err != nil {
+			return fmt.Errorf("raise %s priority: %w", args.Kind(), err)
+		}
+	}
+	return nil
 }
 
 // ResolveInterest enqueues the background resolution of a custom interest.

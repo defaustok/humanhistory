@@ -17,7 +17,12 @@ func TestSanitizeClampsAndFilters(t *testing.T) {
 	var r rawStory
 	raw := `{"story_id": 7, "title": " Riots displace thousands in Papua ", "summary": "Thousands fled.",
 		"facts": ["5,100 evacuated", "5,100 evacuated", "", "a", "b", "c", "d", "e"], "new_facts": [],
-		"why": "Unrest.", "kind": "breaking", "topics": ["conflicts", "nonsense", "world", "society", "politics"],
+		"why": " Unrest  spreads. ", "kind": "breaking", "topics": ["conflicts", "nonsense", "world", "society", "politics"],
+		"next": [{"text": "Troops deploy", "horizon": "days", "likelihood": "likely"},
+		         {"text": "Bad label", "horizon": "decades", "likelihood": "likely"},
+		         {"text": " ", "horizon": "weeks", "likelihood": "possible"},
+		         {"text": "Talks open", "horizon": "weeks", "likelihood": "possible"},
+		         {"text": "Third", "horizon": "years", "likelihood": "unlikely"}],
 		"entities": ["Papua", "papua", "TNI ", "Indonesia"], "countries": ["id", "IDN", "Indonesia", "AU"], "significance": 140}`
 	if err := json.Unmarshal([]byte(raw), &r); err != nil {
 		t.Fatal(err)
@@ -31,6 +36,12 @@ func TestSanitizeClampsAndFilters(t *testing.T) {
 	}
 	if len(o.Analysis.Facts) != 5 || o.Analysis.Facts[0] != "5,100 evacuated" {
 		t.Fatalf("facts %v", o.Analysis.Facts)
+	}
+	if o.Analysis.Why != "Unrest spreads." {
+		t.Fatalf("why %q", o.Analysis.Why)
+	}
+	if len(o.Analysis.Next) != 2 || o.Analysis.Next[0].Text != "Troops deploy" || o.Analysis.Next[1].Text != "Talks open" {
+		t.Fatalf("next %+v", o.Analysis.Next)
 	}
 	if strings.Join(o.Topics, ",") != "conflicts,world,society" {
 		t.Fatalf("topics %v", o.Topics)
