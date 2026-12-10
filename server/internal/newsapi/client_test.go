@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const testKey = "sk-test-SECRET-1234567890"
+const testKey = "sk-test-SECRET-1234567890" // gitleaks:allow (fake key used to test redaction)
 
 type recorded struct {
 	path string
