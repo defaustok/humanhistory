@@ -10,6 +10,9 @@ test.describe("feed", () => {
     await expect(page).toHaveURL(/\/feed\?i=\d+$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Science");
     await expect(rail.getByRole("link", { name: /^Science/ })).toHaveAttribute("aria-current", "page");
+    // allInnerTexts doesn't wait: let the filtered page render before reading it.
+    await expect(page.locator("article.card").first()).toBeVisible();
+    await expect(page.locator("article.card .card-tag").first()).toContainText("Science");
     const tags = await page.locator("article.card .card-tag").allInnerTexts();
     expect(tags.length).toBeGreaterThan(0);
     for (const tag of tags) expect(tag).toContain("Science");

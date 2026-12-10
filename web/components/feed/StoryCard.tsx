@@ -105,7 +105,9 @@ function StoryCardImpl({ item, topicKey, now, handlers, isNew, preview, articleR
   };
 
   const label = item.interest_label || t("card.general");
-  const time = timeAgo(item.created_at, now, locale);
+  // The story's own clock (its latest reporting), not when this card was written.
+  const storyTime = item.story_updated_at || item.created_at;
+  const time = timeAgo(storyTime, now, locale);
   const liked = item.reaction === "like";
   const disliked = item.reaction === "dislike";
 
@@ -132,7 +134,7 @@ function StoryCardImpl({ item, topicKey, now, handlers, isNew, preview, articleR
         <span className="card-sep" aria-hidden="true">
           ·
         </span>
-        <time className="card-time mono" dateTime={item.created_at} title={fullDate(item.created_at, locale)}>
+        <time className="card-time mono" dateTime={storyTime} title={fullDate(storyTime, locale)}>
           {time}
         </time>
         {item.is_update ? (
@@ -183,12 +185,15 @@ function StoryCardImpl({ item, topicKey, now, handlers, isNew, preview, articleR
 
       <div className="card-foot">
         <ul className="sources" aria-label={t("card.sources")}>
-          {item.sources.slice(0, 4).map((source) => (
-            <li key={source.url}>
+          {item.sources.slice(0, 4).map((source, index) => (
+            <li key={`${index}-${source.url}`}>
               {preview ? (
+                // The landing sample names no real outlet, so it shows a letter, not a fetched favicon.
                 <span className="source">
-                  <Favicon domain={source.domain} />
-                  <span>{source.name || source.domain}</span>
+                  <span className="favicon favicon-letter" aria-hidden="true">
+                    {source.name.charAt(0)}
+                  </span>
+                  <span>{source.name}</span>
                 </span>
               ) : (
                 <a

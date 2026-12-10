@@ -37,9 +37,9 @@ export function flagOf(code: string): string {
   return String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
 
-/** DuckDuckGo's favicon service: no tracking cookies, works for any domain. */
+/** A source's favicon through our own route (app/api/favicon): the reader's browser talks only to Glyphier. */
 export function faviconUrl(domain: string): string {
-  return `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`;
+  return `/api/favicon?d=${encodeURIComponent(domain)}`;
 }
 
 /** A same-origin path to return to after sign-in, or the fallback. Rejects absolute and protocol-relative URLs. */

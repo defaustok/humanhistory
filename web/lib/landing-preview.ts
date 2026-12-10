@@ -8,6 +8,11 @@ export type PreviewData = { interests: Interest[]; items: FeedItem[]; unread: Re
 
 const MIN = 60_000;
 
+const SAMPLE_SOURCES: Record<Locale, string[]> = {
+  en: ["Wire service", "Policy outlet", "Daily newspaper"],
+  ru: ["Информагентство", "Отраслевое издание", "Ежедневная газета"],
+};
+
 function topicInterest(id: number, key: string, locale: Locale, position: number): Interest {
   const topic = TOPICS.find((t) => t.key === key)!;
   return { id, kind: "topic", topic_key: key, label: topic.label[locale], position };
@@ -45,7 +50,13 @@ export function buildPreview(locale: Locale, now: number): PreviewData {
       is_update: Boolean(pick.update),
       created_at: created,
       story_updated_at: created,
-      sources: story.sources,
+      // The sample stories are invented, so they are credited to generic source types, never to a real outlet.
+      sources: SAMPLE_SOURCES[locale].slice(0, Math.max(1, story.sources.length)).map((name, i) => ({
+        name,
+        url: `#sample-source-${index}-${i}`,
+        domain: "",
+        lang: locale === "ru" ? "rus" : "eng",
+      })),
       reaction: null,
       saved: false,
       seen: false,
