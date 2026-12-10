@@ -89,3 +89,39 @@ NewsAPI.ai ─► [1 ingest, shared] ─► articles → stories ─► [2 analy
 6. PWA and prototype launch: glyphier.com DNS (Railway + Resend), Railway variables, allowlist, switching production from HumanHistory.
 
 Out of scope until public launch: the paid Event Registry plan, removing the allowlist, Privacy/Terms pages.
+
+## 7. Understanding, not aggregation (owner decision 2026-12-10)
+
+After launch the owner found the cards no more useful than an aggregator's. The feed now explains each story instead of summarizing it.
+
+**Owner decisions:**
+- **Opus 5.5** writes the deep explanations.
+- The first version adds **area briefings** and **"what changed" updates**.
+- There is no follow-up Q&A yet.
+
+**Pipeline:**
+```
+ingest ─► triage (Haiku, every story: + why, + next[] consequences)
+             ├─► curate (Haiku, per user): headline, bottom_line, for_you, next[], what_changed
+             │       └─ picks without a current explainer ─► explain (Opus, once per story, English, shared)
+             │                                                  └─► localize (Haiku, per language × style, cached)
+             └─► briefing (Opus, per scope topic:<key> | interest:<id>, shared) ─► localize (Haiku, cached)
+```
+
+**Cost:**
+- Opus runs only for stories somebody is shown and for briefings readers open, so its output is shared and cached.
+- `DEEP_DAILY_USD` (default 12) caps the Opus spend per day. Over the cap, the API answers `202 deferred` and cards still work from triage.
+- `AI_MONTHLY_BUDGET_USD` rises to 500.
+
+**What changed:** when a story grows enough to be re-explained, the new explainer carries `what_changed`. The next curation writes an update card (`version + 1`, `what_changed` set) for readers who had the story.
+
+**Contracts:** `docs/API.md` (`FeedItem`, `Explainer`, `Briefing`) and `server/internal/store/migrations/00004_explainers.sql`.
+
+**New variables (worker):**
+
+| Variable | Default |
+|---|---|
+| `EXPLAIN_MODEL` | `claude-opus-5-5` |
+| `BRIEFING_MODEL` | `claude-opus-5-5` |
+| `LOCALIZE_MODEL` | `claude-haiku-5-5` |
+| `DEEP_DAILY_USD` | 12 |
