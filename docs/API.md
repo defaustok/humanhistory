@@ -164,6 +164,7 @@ The full explanation of a story, in the user's language and style.
   "unclear": ["The $2.7M price comes from one reseller quoted by DigiTimes; no other outlet has confirmed it."],
   "what_changed": null,
   "sources": [Source],
+  "source_count": 7,
   "updated_at": "2026-12-10T12:40:00Z"
 }
 ```
@@ -180,12 +181,14 @@ The full explanation of a story, in the user's language and style.
 
 - **`what_changed`** is set when this explainer replaces an earlier version (the story grew).
 - **`version`** increases each time the story is re-explained.
+- **`source_count`** is the story's number of distinct outlets, the same value as `FeedItem.source_count`. `sources` lists only the reports the explainer was written from.
 
 ### `GET /v1/feed/{id}/explainer`
 - `200` returns the `Explainer` for the caller's item. It uses the story's newest explainer, localized to the caller's current language and style.
 - `202 {"status":"preparing"}` means it is being written or translated. The first request starts the work. Poll every 3 s.
 - `202 {"status":"deferred"}` means today's budget for deep explanations is used up. The explanation will be written later, so poll no more than once a minute.
 - `404 {"error":"not_found"}` means the item isn't the caller's, or it is hidden.
+- `409 {"error":"onboarding_required"}` means the profile isn't onboarded, as on `GET /v1/feed`.
 
 ### `Briefing`
 "Where things stand" for one of the caller's interests. It synthesizes the last 72 hours of stories in that area instead of listing headlines.
@@ -218,6 +221,7 @@ The full explanation of a story, in the user's language and style.
 - `202 {"status":"deferred"}` means today's budget for deep explanations is used up. Poll no more than once a minute.
 - `204` means there isn't enough news in this area yet (fewer than 3 analyzed stories in 72 h). Hide the panel.
 - `404 {"error":"not_found"}` means the interest isn't the caller's.
+- `409 {"error":"onboarding_required"}` means the profile isn't onboarded.
 
 The briefing is refreshed in the background, at most every 3 hours, and only when at least 2 new significant stories have arrived.
 
